@@ -23,9 +23,9 @@ export function claimsOf(token: string): Record<string, unknown> {
   }
 }
 
-export type Staff = { user_id: string; email: string; display_name: string; role: 'owner' | 'operator' | 'analyst'; status: string };
+export type Staff = { user_id: string; email: string; display_name: string; role: 'owner' | 'operator' | 'analyst'; status: string; primary_owner?: boolean };
 
-/** Verifies the caller's session, active staff membership, aal2 and role. */
+/** Verifies the caller's session, active staff membership, role, and aal2 for the primary owner. */
 export async function requireStaff(req: Request, roles: Staff['role'][]): Promise<{ staff: Staff; token: string }> {
   const token = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
   if (!token) throw new HttpError(401, 'Sign in first');
@@ -34,7 +34,8 @@ export async function requireStaff(req: Request, roles: Staff['role'][]): Promis
   const { data: s } = await admin.rpc('ops_staff_info', { p_user: data.user.id });
   const staff = s as Staff | null;
   if (!staff || staff.status !== 'active') throw new HttpError(403, 'Not an admin');
-  if (claimsOf(token).aal !== 'aal2') throw new HttpError(403, 'Two-step verification required');
+  // Two-step is required only for the primary owner (owner's decision); teammates use a password.
+  if (staff.primary_owner && claimsOf(token).aal !== 'aal2') throw new HttpError(403, 'Two-step verification required');
   if (!roles.includes(staff.role)) throw new HttpError(403, 'Your admin role cannot do this');
   return { staff, token };
 }
