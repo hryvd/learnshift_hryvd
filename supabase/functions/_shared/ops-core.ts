@@ -386,8 +386,9 @@ export function classify(row: LogRow): Classified {
         out.issue = issue('db-fatal', `Database ${pgSev}: ${message.slice(0, 90)}`, 'critical', feature, norm, row.source,
           'Check project health and connection counts first (Supabase dashboard → Reports). A FATAL/PANIC usually means connections were refused or a backend crashed; look for repeated occurrences in the last hour.',
           'Hypothesis: connection exhaustion or a crashed backend process.');
-      } else if (code === 'P0001' || code === 'P0002' || /^(Only|Too many|You|That|Choose|Give|Request not found)/.test(message)) {
-        // Raised on purpose by LearnShift RPCs: user-facing validation, not a fault.
+      } else if (code === 'P0001' || code === 'P0002' || (/^[A-Z]/.test(message) && !/^(ERROR|FATAL|PANIC)/.test(message))) {
+        // Raised on purpose by LearnShift RPCs (sentence case, e.g. "Messaging is switched off by
+        // your guardian"): user-facing validation, not a fault. Postgres' own messages are lowercase.
         out.severity = 'warning';
       } else if (code === '42501') {
         out.issue = issue('db-permission', `Permission denied: ${message.slice(0, 90)}`, 'low', feature, norm, row.source,

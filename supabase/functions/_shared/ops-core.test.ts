@@ -110,6 +110,12 @@ test('postgres: intentional RPC validation is not an issue; constraint violation
     attrs: { 'parsed.error_severity': 'ERROR', 'parsed.sql_state_code': '42501' },
   });
   assert.equal(raised.issue, null);
+  for (const msg of ['Messaging is switched off by your guardian', 'Please keep messages kind and respectful', 'Not authorized']) {
+    const c = classify({ id: msg, timestamp: '2026-11-28T07:27:15Z', source: 'postgres_logs', severity_text: 'ERROR', event_message: msg, attrs: { 'parsed.error_severity': 'ERROR', 'parsed.sql_state_code': '42501' } });
+    assert.equal(c.issue, null, msg);
+  }
+  const sys = classify({ id: 'x', timestamp: '2026-11-28T07:27:15Z', source: 'postgres_logs', severity_text: 'ERROR', event_message: 'permission denied for table profiles', attrs: { 'parsed.error_severity': 'ERROR', 'parsed.sql_state_code': '42501' } });
+  assert.equal(sys.issue?.category, 'db-permission');
   const constraint = classify({
     id: '2', timestamp: '2026-11-28T07:27:16Z', source: 'postgres_logs', severity_text: 'ERROR',
     event_message: 'new row for relation "classes" violates check constraint "classes_grade_check"',
