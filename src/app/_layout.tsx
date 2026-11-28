@@ -1,6 +1,6 @@
 import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text as RNText, View } from 'react-native';
-import { router, Stack } from 'expo-router';
+import { router, Stack, usePathname } from 'expo-router';
 import { pushTransition } from '@/design/navigation';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -20,8 +20,22 @@ import { SessionEffects } from '@/services/backend/session';
 import { clearTeacherCache } from '@/services/backend/teacher';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuth } from '@/store/useAuth';
+import { installTelemetry, reportError, reportSessionStart, setTelemetryRoute } from '@/services/telemetry';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
+installTelemetry();
+
+let currentRoute: string | undefined;
+setTelemetryRoute(() => currentRoute);
+
+/** Keeps the screen path for error reports (path only; no params or content). */
+function RouteTracker() {
+  const path = usePathname();
+  useEffect(() => {
+    currentRoute = path;
+  }, [path]);
+  return null;
+}
 
 export default function RootLayout() {
   // Desktop web: show the app inside a phone (it runs in an embedded page).
@@ -48,12 +62,17 @@ function App() {
     return useAppStore.persist.onFinishHydration(() => setHydrated(true));
   }, [hydrated]);
 
+  useEffect(() => {
+    if (authReady) reportSessionStart();
+  }, [authReady]);
+
   if ((!loaded && !error) || !hydrated) return null;
 
   return (
     <GestureHandlerRootView style={styles.root}>
       <SessionEffects />
       <ThemeProvider>
+        <RouteTracker />
         <ErrorBoundary>{authReady ? <Shell /> : null}</ErrorBoundary>
         <SplashTransition ready={authReady} />
       </ThemeProvider>
@@ -66,6 +85,10 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
 
   static getDerivedStateFromError(error: Error) {
     return { error };
+  }
+
+  componentDidCatch(error: Error) {
+    reportError(error, { fatal: true });
   }
 
   render() {

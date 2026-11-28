@@ -3,6 +3,7 @@ import { AppState, Platform } from 'react-native';
 
 import { HAS_BACKEND_CONFIG, SUPABASE_KEY, SUPABASE_URL } from './config';
 import { credentialStorage } from './credentialStorage';
+import { CLIENT_INFO, setTelemetryToken } from '@/services/telemetry';
 
 export const supabase: SupabaseClient = HAS_BACKEND_CONFIG ? createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: {
@@ -12,9 +13,15 @@ export const supabase: SupabaseClient = HAS_BACKEND_CONFIG ? createClient(SUPABA
     persistSession: true,
     detectSessionInUrl: false,
   },
+  // Names the app in API logs for LearnShift Admin (mobile / student web / teacher app).
+  global: { headers: { 'X-Client-Info': CLIENT_INFO } },
 }) : new Proxy({} as SupabaseClient, {
   get() { throw new Error('Account services are not configured in this build.'); },
 });
+
+if (HAS_BACKEND_CONFIG) {
+  setTelemetryToken(async () => (await supabase.auth.getSession()).data.session?.access_token ?? null);
+}
 
 // Refresh the session only while the app is in the foreground.
 if (HAS_BACKEND_CONFIG && Platform.OS !== 'web') {
