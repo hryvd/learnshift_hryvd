@@ -457,7 +457,13 @@ export async function sendConversationMessage(
     useSocial.setState((s) => ({
       messagesByConv: {
         ...s.messagesByConv,
-        [conversationId]: (s.messagesByConv[conversationId] ?? []).map((m) => (m.id === tempId ? saved : m)),
+        // Realtime can deliver our own INSERT before the RPC returns; then just drop the temp bubble.
+        [conversationId]: (() => {
+          const list = s.messagesByConv[conversationId] ?? [];
+          return list.some((m) => m.id === saved.id)
+            ? list.filter((m) => m.id !== tempId)
+            : list.map((m) => (m.id === tempId ? saved : m));
+        })(),
       },
     }));
   } catch (e) {
