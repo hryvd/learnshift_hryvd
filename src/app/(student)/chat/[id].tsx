@@ -47,6 +47,17 @@ import {
 import { useAuth } from '@/store/useAuth';
 
 type DrawerTab = 'stickers' | 'phrases' | null;
+// Stable fallback: a fresh [] from a zustand selector re-renders forever (React #185) before messages load.
+const NO_MESSAGES: ChatMessage[] = [];
+// A second tap on the same sticker or cheer inside this window is treated as a double-tap, not a new send.
+const REPEAT_TAP_MS = 600;
+
+function isRepeatQuickSend(last: { current: { key: string; at: number } | null }, key: string): boolean {
+  const now = Date.now();
+  if (last.current && last.current.key === key && now - last.current.at < REPEAT_TAP_MS) return true;
+  last.current = { key, at: now };
+  return false;
+}
 type ReportReason = 'bullying' | 'profanity' | 'spam' | 'inappropriate' | 'other';
 const REPORT_REASONS: ReportReason[] = ['bullying', 'profanity', 'spam', 'inappropriate', 'other'];
 
@@ -64,7 +75,7 @@ export default function ChatScreen() {
   const socialEnabled = useSocial((s) => s.socialEnabled);
   const chatEnabled = useSocial((s) => s.chatEnabled);
   const conv = useSocial((s) => s.conversations.find((x) => x.id === convId));
-  const messages = useSocial((s) => s.messagesByConv[convId] ?? []);
+  const messages = useSocial((s) => s.messagesByConv[convId]) ?? NO_MESSAGES;
 
   const [draft, setDraft] = useState('');
   const [drawer, setDrawer] = useState<DrawerTab>('stickers');
@@ -78,6 +89,11 @@ export default function ChatScreen() {
   const [reportSent, setReportSent] = useState(false);
 
   const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const lastQuickSend = useRef<{ key: string; at: number } | null>(null);
+
+  // Stickers and cheers appear instantly (optimistic), so they skip the `sending` lock;
+  // only an accidental double-tap on the same item is ignored.
+  const isRepeatTap = (key: string) => isRepeatQuickSend(lastQuickSend, key);
 
   useEffect(() => {
     if (!convId) return;
@@ -114,32 +130,24 @@ export default function ChatScreen() {
   };
 
   const sendSticker = async (expression: Expression, body: string, stickerId: string) => {
-    if (!convId || sending) return;
+    if (!convId || isRepeatTap(`sticker:${stickerId}`)) return;
     setErrorText(null);
-    setSending(true);
     try {
       await sendConversationMessage(convId, body, 'sticker', { expression, stickerId });
-      haptic.select();
     } catch (e) {
       haptic.warning();
       setErrorText(e instanceof Error ? e.message : 'Could not send sticker.');
-    } finally {
-      setSending(false);
     }
   };
 
   const sendPhrase = async (body: string) => {
-    if (!convId || sending) return;
+    if (!convId || isRepeatTap(`phrase:${body}`)) return;
     setErrorText(null);
-    setSending(true);
     try {
       await sendConversationMessage(convId, body, 'phrase');
-      haptic.select();
     } catch (e) {
       haptic.warning();
       setErrorText(e instanceof Error ? e.message : 'Could not send cheer.');
-    } finally {
-      setSending(false);
     }
   };
 
@@ -306,7 +314,7 @@ export default function ChatScreen() {
                       {m.kind === 'phrase' ? (
                         <View style={styles.phraseRow}>
                           <Sparkle size={14} weight="fill" color={mine ? c.onAccent : c.spark} />
-                          <Text variant="body" color={mine ? 'onAccent' : 'text'} style={[styles.flex, fontFor(600)]}>
+                          <Text variant="body" color={mine ? 'onAccent' : 'text'} style={[styles.phraseText, fontFor(600)]}>
                             {m.body}
                           </Text>
                         </View>
@@ -371,7 +379,8 @@ export default function ChatScreen() {
                     onPress={() => void sendSticker(st.expression, L(st.label), st.id)}
                     style={[styles.stickerPick, { backgroundColor: c.card, borderColor: c.hairline }]}
                   >
-                    <Paty expression={st.expression} size={42} alive={false} />
+                    {/* Not interactive: its own Pressable would swallow taps meant for the sticker tile. */}
+                    <Paty expression={st.expression} size={42} alive={false} interactive={false} />
                     <Text variant="caption" color="text" numberOfLines={1} style={fontFor(600)}>
                       {L(st.label)}
                     </Text>
@@ -493,6 +502,8 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   phraseRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  // flexShrink, not flex: 1 — flexBasis 0 collapses the text to zero width in a shrink-wrapped bubble on native.
+  phraseText: { flexShrink: 1 },
   stickerCard: {
     borderRadius: radius.inset,
     borderWidth: StyleSheet.hairlineWidth,
