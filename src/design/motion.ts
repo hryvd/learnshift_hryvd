@@ -23,12 +23,12 @@ export const spring = {
   ui: { duration: 280, dampingRatio: 1, reduceMotion: ReduceMotion.System },
   /** Press release back to rest (~300 ms, no overshoot). */
   release: { duration: 300, dampingRatio: 1, reduceMotion: ReduceMotion.System },
-  /** + button → Shift card. Unhurried, near-critical (Apple-style, no visible bounce). */
-  morphOpen: { duration: 680, dampingRatio: 0.92, reduceMotion: ReduceMotion.System },
+  /** + button → Shift card. Unhurried, near-critical (Apple-style, no visible bounce). 5% quicker than the 680 ms original. */
+  morphOpen: { duration: 646, dampingRatio: 0.92, reduceMotion: ReduceMotion.System },
   /** Card → + button. Same unhurried pace as open (owner's call), no overshoot. */
   morphClose: { duration: 680, dampingRatio: 1, reduceMotion: ReduceMotion.System },
   /** Night: a touch slower, since a dark shape on a dark screen reads as faster. */
-  morphOpenNight: { duration: 820, dampingRatio: 0.94, reduceMotion: ReduceMotion.System },
+  morphOpenNight: { duration: 779, dampingRatio: 0.94, reduceMotion: ReduceMotion.System },
   morphCloseNight: { duration: 820, dampingRatio: 1, reduceMotion: ReduceMotion.System },
 } as const satisfies Record<string, WithSpringConfig>;
 

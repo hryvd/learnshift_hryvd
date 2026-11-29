@@ -139,7 +139,7 @@ export function Heatmap({
   return (
     <View
       onLayout={onLayout}
-      accessible={!describe}
+      accessible={!describe || undefined}
       accessibilityRole={describe ? undefined : 'image'}
       accessibilityLabel={describe ? undefined : accessibilityLabel}
     >

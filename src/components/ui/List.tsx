@@ -34,6 +34,8 @@ export function ListGroup({ children, style }: { children: ReactNode; style?: St
 
 type RowProps = {
   title: string;
+  /** Optional plain-language line under the title (wraps). */
+  subtitle?: string;
   value?: string;
   icon?: ReactNode;
   chevron?: boolean;
@@ -42,15 +44,31 @@ type RowProps = {
   onPress?: () => void;
 };
 
-export function ListRow({ title, value, icon, chevron = true, destructive, right, onPress }: RowProps) {
+export function ListRow({ title, subtitle, value, icon, chevron = true, destructive, right, onPress }: RowProps) {
   const { c } = useTheme();
   const body = (
-    <View style={styles.row}>
-      {icon ? <View style={styles.icon}>{icon}</View> : null}
-      <Text variant="body" color={destructive ? 'danger' : 'text'} style={styles.title} numberOfLines={1}>
-        {title}
-      </Text>
-      {value ? (
+    <View style={[styles.row, subtitle ? styles.rowTall : null]}>
+      {icon ? <View style={[styles.icon, subtitle ? styles.iconTop : null]}>{icon}</View> : null}
+      {subtitle ? (
+        <View style={styles.title}>
+          <Text variant="body" color={destructive ? 'danger' : 'text'} numberOfLines={2}>
+            {title}
+          </Text>
+          <Text variant="caption" color="textSecondary">
+            {subtitle}
+          </Text>
+          {value ? (
+            <Text variant="caption" color="accent" style={styles.status}>
+              {value}
+            </Text>
+          ) : null}
+        </View>
+      ) : (
+        <Text variant="body" color={destructive ? 'danger' : 'text'} style={styles.title} numberOfLines={1}>
+          {title}
+        </Text>
+      )}
+      {value && !subtitle ? (
         <Text variant="body" color="textSecondary" numberOfLines={1}>
           {value}
         </Text>
@@ -64,7 +82,7 @@ export function ListRow({ title, value, icon, chevron = true, destructive, right
     <PressableScale
       scaleTo={pressScale.card}
       onPress={onPress}
-      accessibilityLabel={[title, value].filter(Boolean).join(', ')}
+      accessibilityLabel={[title, value, subtitle].filter(Boolean).join(', ')}
     >
       {body}
     </PressableScale>
@@ -75,6 +93,9 @@ const styles = StyleSheet.create({
   group: { borderRadius: radius.group, overflow: 'hidden' },
   sep: { height: StyleSheet.hairlineWidth, marginLeft: 18 },
   row: { flexDirection: 'row', alignItems: 'center', minHeight: 52, paddingHorizontal: 18, gap: 10 },
+  rowTall: { alignItems: 'flex-start', paddingVertical: 12 },
   icon: { width: 24, alignItems: 'center' },
-  title: { flex: 1 },
+  iconTop: { paddingTop: 2 },
+  status: { marginTop: 2, fontWeight: '600' },
+  title: { flex: 1, gap: 2 },
 });

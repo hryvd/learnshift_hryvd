@@ -36,7 +36,7 @@ export function Ring({ progress, size, stroke = 10, color, track, children, acce
   return (
     <View
       style={{ width: size, height: size }}
-      accessible={!!accessibilityLabel}
+      accessible={!!accessibilityLabel || undefined}
       accessibilityRole="progressbar"
       accessibilityLabel={accessibilityLabel}
       accessibilityValue={{ min: 0, max: 100, now: Math.round(progress * 100) }}

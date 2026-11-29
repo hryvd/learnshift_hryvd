@@ -1,6 +1,6 @@
-import { Component, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Component, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text as RNText, View } from 'react-native';
-import { router, Stack, usePathname } from 'expo-router';
+import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider as NavThemeProvider, usePathname } from 'expo-router';
 import { pushTransition } from '@/design/navigation';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -97,7 +97,9 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | 
       <View style={styles.errRoot}>
         <Paty expression="concerned" size={110} alive={false} interactive={false} />
         <RNText style={styles.errTitle}>Something went wrong</RNText>
-        <RNText style={styles.errSub}>LearnShift hit an unexpected screen error. Reload or sign out to continue.</RNText>
+        <RNText style={styles.errSub}>
+          LearnShift hit an unexpected screen error. Reload or sign out to continue.
+        </RNText>
         <Pressable
           onPress={() => {
             this.setState({ error: null });
@@ -133,27 +135,39 @@ function Shell() {
     root.style.colorScheme = isNight ? 'dark' : 'light';
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', c.bg);
   }, [isNight, c.bg]);
+  // Navigator screens paint `colors.background` under every scene. Left at React
+  // Navigation's light default, it flashed grey through Night tab crossfades.
+  const navTheme = useMemo(() => {
+    const base = isNight ? DarkTheme : DefaultTheme;
+    return {
+      ...base,
+      dark: isNight,
+      colors: { ...base.colors, background: c.bg, card: c.card, text: c.text, border: c.hairline, primary: c.accent },
+    };
+  }, [isNight, c]);
   return (
-    <View style={[styles.root, { backgroundColor: c.bg }]}>
-      <StatusBar style={isNight ? 'light' : 'dark'} />
-      <LangFade>
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, ...pushTransition }}>
-          <Stack.Screen name="index" />
-          <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
-          <Stack.Screen name="reset-password" options={{ animation: 'fade' }} />
-          <Stack.Screen name="teachers-only" options={{ animation: 'fade' }} />
-          <Stack.Screen name="join/[code]" options={{ animation: 'fade' }} />
-          <Stack.Screen name="privacy-policy" options={{ animation: 'fade' }} />
-          <Stack.Screen name="account" options={{ presentation: 'modal', contentStyle: { backgroundColor: c.bg } }} />
-          <Stack.Screen name="(student)" />
-          <Stack.Screen name="guardian" options={{ animation: 'fade' }} />
-          <Stack.Screen name="teacher" options={{ animation: 'fade' }} />
-          <Stack.Screen name="demo" options={{ presentation: 'modal', contentStyle: { backgroundColor: c.bg } }} />
-          <Stack.Screen name="dev/gallery" />
-        </Stack>
-      </LangFade>
-      <ThemeCrossfade />
-    </View>
+    <NavThemeProvider value={navTheme}>
+      <View style={[styles.root, { backgroundColor: c.bg }]}>
+        <StatusBar style={isNight ? 'light' : 'dark'} />
+        <LangFade>
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, ...pushTransition }}>
+            <Stack.Screen name="index" />
+            <Stack.Screen name="onboarding" options={{ animation: 'fade' }} />
+            <Stack.Screen name="reset-password" options={{ animation: 'fade' }} />
+            <Stack.Screen name="teachers-only" options={{ animation: 'fade' }} />
+            <Stack.Screen name="join/[code]" options={{ animation: 'fade' }} />
+            <Stack.Screen name="privacy-policy" options={{ animation: 'fade' }} />
+            <Stack.Screen name="account" options={{ presentation: 'modal', contentStyle: { backgroundColor: c.bg } }} />
+            <Stack.Screen name="(student)" />
+            <Stack.Screen name="guardian" options={{ animation: 'fade' }} />
+            <Stack.Screen name="teacher" options={{ animation: 'fade' }} />
+            <Stack.Screen name="demo" options={{ presentation: 'modal', contentStyle: { backgroundColor: c.bg } }} />
+            <Stack.Screen name="dev/gallery" />
+          </Stack>
+        </LangFade>
+        <ThemeCrossfade />
+      </View>
+    </NavThemeProvider>
   );
 }
 

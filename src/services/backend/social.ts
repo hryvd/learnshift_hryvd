@@ -21,7 +21,7 @@ import {
 } from '@/data/kapuluan';
 import { IS_PITCH } from '@/lib/config';
 import { checkProfanity } from '@/lib/profanity';
-import { supabase } from '@/lib/supabase';
+import { errorText, supabase } from '@/lib/supabase';
 import * as api from '@/services/backend/api';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuth } from '@/store/useAuth';
@@ -174,7 +174,23 @@ export async function loadSocial(silent = false): Promise<void> {
 
   if (!silent) useSocial.setState({ loading: true, error: null });
   try {
-    const [overview, kap] = await Promise.all([api.getSocialOverview(), api.getMyArchipelagos()]);
+    // The overview (friends + requests) must never be blocked by the archipelago call.
+    const [overviewRes, kapRes] = await Promise.allSettled([
+      withSessionRetry(() => api.getSocialOverview()),
+      withSessionRetry(() => api.getMyArchipelagos()),
+    ]);
+    if (overviewRes.status === 'rejected') throw overviewRes.reason;
+    const overview = overviewRes.value;
+    const prevKap = useSocial.getState();
+    const kap =
+      kapRes.status === 'fulfilled'
+        ? kapRes.value
+        : {
+            archipelagos: prevKap.archipelagos,
+            incomingInvites: prevKap.incomingInvites,
+            sagwanSentToday: prevKap.sagwanSentToday,
+            sagwanDailyLimit: prevKap.sagwanDailyLimit,
+          };
 
     // Detect if a friend who was drifting recovered cleanly -> welcome-back moment!
     let recoveredName: string | null = null;
@@ -221,8 +237,57 @@ export async function loadSocial(silent = false): Promise<void> {
     }));
     void saveCache(profile.id);
   } catch (e) {
-    useSocial.setState({ loading: false, error: (e as Error).message });
+    useSocial.setState({ loading: false, error: socialErrorText(e) });
   }
+}
+
+const SOCIAL_TIMEOUT_MS = 12_000;
+const SESSION_EXPIRED = 'Your sign-in has expired. Sign out, then sign in again to see friend requests.';
+
+/**
+ * True when the server rejects the current login token. API errors reach us as plain
+ * sentences, so ask the auth server directly instead of matching wording.
+ */
+async function tokenRejected(): Promise<boolean> {
+  try {
+    const { error } = await timeout(supabase.auth.getUser());
+    const status = (error as { status?: number } | null)?.status;
+    return status === 401 || status === 403;
+  } catch {
+    return false; // offline or slow: not a login problem
+  }
+}
+
+function timeout<T>(p: Promise<T>, ms = SOCIAL_TIMEOUT_MS): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const id = setTimeout(() => reject(new Error('timeout')), ms);
+    p.then(
+      (v) => (clearTimeout(id), resolve(v)),
+      (e) => (clearTimeout(id), reject(e)),
+    );
+  });
+}
+
+/**
+ * Runs a social call; when the login token was rejected it refreshes the session once and retries.
+ * A phone that slept for a day can hold an expired token while the app still looks signed in.
+ */
+async function withSessionRetry<T>(fn: () => Promise<T>): Promise<T> {
+  try {
+    return await timeout(fn());
+  } catch (e) {
+    if (!(await tokenRejected())) throw e;
+    const { data, error } = await timeout(supabase.auth.refreshSession());
+    if (error || !data.session) throw new Error(SESSION_EXPIRED);
+    return await timeout(fn());
+  }
+}
+
+function socialErrorText(e: unknown): string {
+  const msg = (e as Error)?.message ?? '';
+  if (msg === SESSION_EXPIRED) return msg;
+  if (msg === 'timeout') return 'Friends took too long to load. Check your internet, then pull down to try again.';
+  return errorText(e, 'Could not load your friends. Pull down to try again.');
 }
 
 export async function regenerateFriendCode(): Promise<string> {
@@ -457,7 +522,13 @@ export async function sendConversationMessage(
     useSocial.setState((s) => ({
       messagesByConv: {
         ...s.messagesByConv,
-        [conversationId]: (s.messagesByConv[conversationId] ?? []).map((m) => (m.id === tempId ? saved : m)),
+        // Realtime can deliver our own INSERT before the RPC returns; then just drop the temp bubble.
+        [conversationId]: (() => {
+          const list = s.messagesByConv[conversationId] ?? [];
+          return list.some((m) => m.id === saved.id)
+            ? list.filter((m) => m.id !== tempId)
+            : list.map((m) => (m.id === tempId ? saved : m));
+        })(),
       },
     }));
   } catch (e) {
@@ -862,24 +933,37 @@ export function startSocialSync(userId: string): () => void {
       .subscribe();
 
   let channel = subscribe();
+  // Wait for the old channel to close first: the client reuses a channel that has the same name.
+  const rebuild = async () => {
+    const old = channel;
+    await supabase.removeChannel(old).catch(() => undefined);
+    if (stopped) return;
+    channel = subscribe();
+    debouncedReload();
+  };
   let hiddenAt: number | null = null;
   const appState = AppState.addEventListener('change', (st) => {
     if (st !== 'active') {
       hiddenAt ??= Date.now();
       return;
     }
-    if (hiddenAt != null && Date.now() - hiddenAt > 5_000) {
-      supabase.removeChannel(channel);
-      channel = subscribe();
-    }
+    if (hiddenAt != null && Date.now() - hiddenAt > 5_000) void rebuild();
     hiddenAt = null;
     debouncedReload();
+  });
+
+  // A channel that joined with a rejected token never recovers on its own: rebuild it
+  // with the fresh token so new friend requests arrive live again.
+  const { data: authSub } = supabase.auth.onAuthStateChange((event) => {
+    if (event !== 'TOKEN_REFRESHED' || stopped) return;
+    setTimeout(() => void rebuild(), 0);
   });
 
   return () => {
     stopped = true;
     if (timer) clearTimeout(timer);
     appState.remove();
+    authSub.subscription.unsubscribe();
     supabase.removeChannel(channel);
   };
 }

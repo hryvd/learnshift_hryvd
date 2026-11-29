@@ -71,6 +71,7 @@ export default function Home() {
   const archipelagos = useSocial((s) => s.archipelagos);
   const selectedArchipelagoId = useSocial((s) => s.selectedArchipelagoId);
   const socialEnabled = useSocial((s) => s.socialEnabled);
+  const incomingCount = useSocial((s) => s.incomingRequests.length);
   const [sagwanBanner, setSagwanBanner] = useState<string | null>(null);
   const fil = lang === 'fil';
   const dev = useDevice((s) => s.status);
@@ -329,10 +330,10 @@ export default function Home() {
                     />
                     {socialEnabled ? (
                       <PillButton
-                        label={t.home.friendsBtn}
+                        label={incomingCount > 0 ? t.home.friendsBtnRequests(incomingCount) : t.home.friendsBtn}
                         size="sm"
-                        kind="neutral"
-                        icon={<UsersThree size={14} weight="bold" color={c.text} />}
+                        kind={incomingCount > 0 ? 'secondary' : 'neutral'}
+                        icon={<UsersThree size={14} weight="bold" color={incomingCount > 0 ? c.accent : c.text} />}
                         onPress={() => router.push('/friends')}
                       />
                     ) : null}

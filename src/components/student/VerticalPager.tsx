@@ -229,7 +229,7 @@ export function VerticalPager({
             { bottom: bottomOffset },
           ]}
         >
-          <View style={styles.dots} accessible={false}>
+          <View style={styles.dots}>
             {pages.map((_, i) => (
               <View key={i} style={[styles.dot, i === currentIndex ? styles.dotActive : styles.dotIdle]} />
             ))}
