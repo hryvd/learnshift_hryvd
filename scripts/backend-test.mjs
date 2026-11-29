@@ -93,7 +93,8 @@ try {
 
   console.log('Student writes');
   const now = new Date().toISOString();
-  const day = now.slice(0, 10);
+  // The server counts days in Manila time; a UTC date splits data across two days from 00:00–08:00 PHT.
+  const day = new Date(Date.now() + 8 * 3600_000).toISOString().slice(0, 10);
   const w = await Promise.all([
     student.c.from('attempts').insert({ client_id: 'a1', question_id: 'fra-1', skill_id: 'fractions', chosen: 0, correct: false, seconds: 9 }),
     student.c.from('mastery').upsert({ student_id: student.id, skill_id: 'fractions', p: 0.41 }),
@@ -773,7 +774,9 @@ try {
 } finally {
   console.log('Cleanup');
   for (const u of all) {
-    const { error } = await u.c.functions.invoke('delete-account', { body: {} });
+    // The busiest test account sometimes needs a second try (first call times out on its many rows).
+    let { error } = await u.c.functions.invoke('delete-account', { body: {} });
+    if (error) ({ error } = await u.c.functions.invoke('delete-account', { body: {} }));
     if (error) console.log('  ! could not delete a test account:', error.message);
   }
 }
