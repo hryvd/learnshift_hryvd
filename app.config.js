@@ -49,6 +49,9 @@ module.exports = ({ config }) => {
     android: {
       ...config.android,
       package: pitch ? 'com.learnshift.pitch' : config.android.package,
+      // Firebase (FCM) for push. google-services.json only covers com.learnshift.app, so the
+      // offline pitch build (no push) leaves it out.
+      ...(pitch ? {} : { googleServicesFile: './google-services.json' }),
     },
     plugins,
     extra: { ...config.extra, screenTime: !!teamId },

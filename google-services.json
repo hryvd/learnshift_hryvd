@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "935111107304",
+    "project_id": "learnshift",
+    "storage_bucket": "learnshift.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:935111107304:android:fb0339f72d9c3c2a595f5d",
+        "android_client_info": {
+          "package_name": "com.learnshift.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAo2fiCRdtGI6RZglqMsIc-suHD93ak0wM"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
