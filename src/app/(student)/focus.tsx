@@ -31,7 +31,9 @@ export default function Focus() {
     haptic.success();
     useSession.getState().setFocusUntil(null);
     const stamp = endAtMs ?? (endAtRef.current || Date.now());
-    useAppStore.getState().claimReward({
+    const store = useAppStore.getState();
+    store.recordStudyMinutes(mins);
+    store.claimReward({
       key: focusRewardKey(stamp),
       kind: 'focus',
       ref: String(mins),

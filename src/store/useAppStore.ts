@@ -18,6 +18,7 @@ import {
   type RewardMeta,
 } from '@/lib/rewards';
 import { gapEngine } from '@/services/ai/gapEngine';
+import { defaultSubjectMastery, matchSubjectSkill, updateSubjectMastery } from '@/data/subjectSkills';
 import { SAMPLE_PITCH_MODULES, type ClassModule } from '@/services/ai/moduleGenerator';
 import { snapBreakIntervalSec } from '@/services/learningBreak';
 import type { AnswerEvidence, ArmStats, Mastery, NudgeAction } from '@/services/types';
@@ -181,6 +182,7 @@ type State = {
   breaksToday: number;
   breaksDay: string;
   mastery: Mastery;
+  subjectMastery: Record<string, number>;
   answers: number;
   nudges: NudgeEntry[];
   feed: { day: string; minutes: number; saved: string[] };
@@ -211,6 +213,8 @@ type State = {
   learnDays: Record<string, number>;
   /** YYYY-MM-DD → study minutes that day (server history for the heatmap; today lives in `usage`). */
   learnMinutes: Record<string, number>;
+  /** YYYY-MM-DD → cumulative LearnShift active study / ScrollShift seconds. */
+  studySeconds: Record<string, number>;
   /** Weekly mastery per skill, oldest first (excluding now). */
   history: Record<SkillId, number[]>;
   dirty: Dirty;
@@ -243,6 +247,7 @@ type Actions = {
   recordFeedAttempt: (row: {
     questionId: string;
     subject: string;
+    topic?: string;
     chosen: number;
     correct: boolean;
     seconds?: number;
@@ -256,6 +261,7 @@ type Actions = {
     correct: boolean;
     seconds?: number;
   }) => void;
+  recordStudyMinutes: (minutes: number) => void;
   setMastery: (m: Mastery) => void;
   logNudge: (level: NudgeEntry['level'], reasons: NudgeEntry['reasons'], response: NudgeResponse) => string;
   respondNudge: (id: string, response: NudgeResponse) => void;
@@ -378,6 +384,7 @@ const pitchState = (): State => ({
   claimedRewardKeys: [],
   cappedToastDay: null,
   mastery: { ...MIKA_MASTERY },
+  subjectMastery: defaultSubjectMastery(true),
   answers: 142,
   nudges: seedNudges(),
   feed: { day: todayKey(), minutes: 6, saved: [] },
@@ -406,6 +413,7 @@ const pitchState = (): State => ({
   usage: [],
   learnDays: {},
   learnMinutes: {},
+  studySeconds: {},
   history: MIKA_HISTORY,
 });
 
@@ -420,6 +428,7 @@ const realState = (): State => ({
   claimedRewardKeys: [],
   cappedToastDay: null,
   mastery: { ...PRIOR_MASTERY },
+  subjectMastery: defaultSubjectMastery(false),
   answers: 0,
   nudges: [],
   guardian: {
@@ -446,6 +455,7 @@ const realState = (): State => ({
   usage: [],
   learnDays: {},
   learnMinutes: {},
+  studySeconds: {},
   history: EMPTY_HISTORY,
 });
 
@@ -456,6 +466,44 @@ export const uid = (p: string) =>
   `${p}-${Date.now().toString(36)}-${(nid++).toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 
 const addUnique = <T>(list: T[], v: T) => (list.includes(v) ? list : [...list, v]);
+
+function accumulateStudy(
+  s: Pick<State, 'studySeconds' | 'learnMinutes' | 'usage'>,
+  day: string,
+  addedSeconds: number,
+  extraLearningMin = 0,
+) {
+  const safeSec = Math.max(0, Math.min(7200, Math.round(addedSeconds)));
+  const prevSec = s.studySeconds?.[day] ?? 0;
+  const nextSec = prevSec + safeSec;
+  const prevMin = s.learnMinutes?.[day] ?? 0;
+  const minFromSec = nextSec > 0 ? Math.max(1, Math.round(nextSec / 60)) : 0;
+  const nextLearnMin = Math.max(prevMin, minFromSec) + Math.max(0, Math.round(extraLearningMin));
+  const usage = [...s.usage];
+  const i = usage.findIndex((u) => u.day === day);
+  if (i >= 0) {
+    usage[i] = { ...usage[i], learning: Math.max(usage[i].learning, nextLearnMin) };
+  } else {
+    usage.push({
+      day,
+      total: 0,
+      video: 0,
+      social: 0,
+      games: 0,
+      late: 0,
+      offAt: null,
+      breaks: 0,
+      learning: nextLearnMin,
+      sessions: 0,
+      unlocks: 0,
+    });
+  }
+  return {
+    studySeconds: { ...(s.studySeconds ?? {}), [day]: nextSec },
+    learnMinutes: { ...(s.learnMinutes ?? {}), [day]: nextLearnMin },
+    usage,
+  };
+}
 
 export const useAppStore = create<State & Actions>()(
   persist(
@@ -532,6 +580,7 @@ export const useAppStore = create<State & Actions>()(
         const s = get();
         const next = gapEngine.update(s.mastery, e, meta?.context === 'pretest' ? 0.5 : undefined);
         const day = todayKey();
+        const study = accumulateStudy(s, day, e.seconds);
         const outbox: OutboxOp[] = meta
           ? [
               ...s.outbox,
@@ -555,17 +604,25 @@ export const useAppStore = create<State & Actions>()(
           mastery: next,
           answers: s.answers + 1,
           learnDays: { ...s.learnDays, [day]: (s.learnDays[day] ?? 0) + 1 },
+          ...study,
           outbox,
           dirty: { ...s.dirty, progress: true, mastery: addUnique(s.dirty.mastery, e.skill) },
         });
         return next;
       },
-      recordFeedAttempt: ({ questionId, subject, chosen, correct, seconds = 6, clientId, context = 'feed' }) =>
+      recordFeedAttempt: ({ questionId, subject, topic, chosen, correct, seconds = 10, clientId, context = 'feed' }) =>
         set((s) => {
           const day = todayKey();
+          const matchedNode = matchSubjectSkill(subject as SubjectId, topic);
+          const nextSubjectMastery = matchedNode
+            ? updateSubjectMastery(s.subjectMastery ?? {}, matchedNode, correct, seconds)
+            : (s.subjectMastery ?? {});
+          const study = accumulateStudy(s, day, seconds);
           return {
             answers: s.answers + 1,
+            subjectMastery: nextSubjectMastery,
             learnDays: { ...s.learnDays, [day]: (s.learnDays[day] ?? 0) + 1 },
+            ...study,
             outbox: [
               ...s.outbox,
               {
@@ -583,15 +640,17 @@ export const useAppStore = create<State & Actions>()(
                 },
               },
             ],
-            dirty: { ...s.dirty, progress: true },
+            dirty: { ...s.dirty, progress: true, usageToday: true },
           };
         }),
-      recordModuleAttempt: ({ moduleId, questionId, chosen, correct, seconds = 8 }) =>
+      recordModuleAttempt: ({ moduleId, questionId, chosen, correct, seconds = 12 }) =>
         set((s) => {
           const day = todayKey();
+          const study = accumulateStudy(s, day, seconds);
           return {
             answers: s.answers + 1,
             learnDays: { ...s.learnDays, [day]: (s.learnDays[day] ?? 0) + 1 },
+            ...study,
             outbox: [
               ...s.outbox,
               {
@@ -609,7 +668,16 @@ export const useAppStore = create<State & Actions>()(
                 },
               },
             ],
-            dirty: { ...s.dirty, progress: true },
+            dirty: { ...s.dirty, progress: true, usageToday: true },
+          };
+        }),
+      recordStudyMinutes: (minutes) =>
+        set((s) => {
+          const day = todayKey();
+          const study = accumulateStudy(s, day, Math.max(0, minutes) * 60);
+          return {
+            ...study,
+            dirty: { ...s.dirty, usageToday: true, progress: true },
           };
         }),
       setMastery: (mastery) => set({ mastery }),
@@ -629,32 +697,17 @@ export const useAppStore = create<State & Actions>()(
       recordBreak: (learningMinutes = 1) =>
         set((s) => {
           const day = todayKey();
-          const usage = [...s.usage];
+          const study = accumulateStudy(s, day, 0, learningMinutes);
+          const usage = [...study.usage];
           const i = usage.findIndex((u) => u.day === day);
-          const base: UsageDay =
-            i >= 0
-              ? usage[i]
-              : {
-                  day,
-                  total: 0,
-                  video: 0,
-                  social: 0,
-                  games: 0,
-                  late: 0,
-                  offAt: null,
-                  breaks: 0,
-                  learning: 0,
-                  sessions: 0,
-                  unlocks: 0,
-                };
-          const prevBreaks = Math.max(s.breaksDay === day ? s.breaksToday : 0, base.breaks);
+          const prevBreaks = Math.max(s.breaksDay === day ? s.breaksToday : 0, usage[i]?.breaks ?? 0);
           const breaksToday = prevBreaks + 1;
-          const row = { ...base, breaks: breaksToday, learning: base.learning + learningMinutes };
-          if (i >= 0) usage[i] = row;
-          else usage.push(row);
+          usage[i] = { ...usage[i], breaks: breaksToday };
           return {
             breaksToday,
             breaksDay: day,
+            studySeconds: study.studySeconds,
+            learnMinutes: study.learnMinutes,
             usage,
             dirty: { ...s.dirty, usageToday: true, progress: true },
           };
@@ -852,6 +905,8 @@ export const useAppStore = create<State & Actions>()(
         return {
           ...base,
           ...prev,
+          subjectMastery: { ...defaultSubjectMastery(IS_PITCH), ...(prev.subjectMastery ?? {}) },
+          studySeconds: prev.studySeconds && typeof prev.studySeconds === 'object' ? prev.studySeconds : {},
           coinsConfirmed,
           pendingRewards,
           claimedRewardKeys: Array.isArray(prev.claimedRewardKeys) ? prev.claimedRewardKeys : [],
@@ -887,6 +942,16 @@ export const useAppStore = create<State & Actions>()(
               ...(resetDaily ? { swipesToday: 0, decksToday: 0, dismissStreak: 0 } : {}),
             },
           });
+        }
+        if (!s.subjectMastery || typeof s.subjectMastery !== 'object') {
+          s.hydrate({ subjectMastery: defaultSubjectMastery(IS_PITCH) });
+        } else {
+          const defaults = defaultSubjectMastery(IS_PITCH);
+          const missing = Object.keys(defaults).some((k) => s.subjectMastery[k] === undefined);
+          if (missing) s.hydrate({ subjectMastery: { ...defaults, ...s.subjectMastery } });
+        }
+        if (!s.studySeconds || typeof s.studySeconds !== 'object') {
+          s.hydrate({ studySeconds: {} });
         }
         if (!Array.isArray(s.classModules)) {
           s.hydrate({ classModules: IS_PITCH ? [...SAMPLE_PITCH_MODULES] : [] });

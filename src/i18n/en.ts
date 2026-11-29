@@ -277,8 +277,13 @@ const en = {
     offline: 'Offline packs',
     offlineStatus: (n: number) => `${n} saved`,
     mapTitle: 'Skill map',
-    mapSub: (grade: number) => (grade === 7 ? 'Grade 7 Math' : `Grade 7 Math foundations · you are in Grade ${grade}`),
-    mathTab: (grade: number) => (grade >= 7 ? 'Extra math practice' : `Grade ${grade} math`),
+    mapSub: (grade: number, subjectLabel?: string) =>
+      subjectLabel
+        ? `Grade ${grade} · ${subjectLabel}`
+        : grade === 7
+          ? 'Grade 7 Math'
+          : `Grade 7 Math foundations · you are in Grade ${grade}`,
+    mathTab: (_grade: number) => 'Skill map',
     earlyMathTitle: (grade: number) => `Math for Grade ${grade}`,
     earlyMathSub: 'Short questions picked for your grade. The skill map opens in Grade 7.',
     earlyMathStart: 'Start math practice',
@@ -313,6 +318,7 @@ const en = {
   insights: {
     title: 'Insights',
     learningDays: 'Learning days',
+    learningDaysSub: (n: number) => `Study & ScrollShift · ${n} ${n === 1 ? 'ScrollShift' : 'ScrollShifts'}`,
     days: 'days',
     screenTime: 'Screen time',
     avg: (t: string) => `${t} avg`,
@@ -323,11 +329,15 @@ const en = {
     feed: 'Feed',
     thisWeek: 'this week',
     taken: 'taken',
-    tapDayHint: 'Tap a day to see how long you studied',
+    tapDayHint: 'Tap a day to see study & ScrollShift activity',
     dayDate: (weekday: string, month: string, day: number) => `${weekday}, ${month} ${day}`,
-    dayStudied: (time: string, questions: number) =>
-      `${time} studied` + (questions > 0 ? ` · ${questions} ${questions === 1 ? 'question' : 'questions'}` : ''),
-    dayNoStudy: 'No study this day',
+    dayStudied: (time: string, questions: number, scrollShifts = 0) =>
+      `${time} studied` +
+      (questions > 0 ? ` · ${questions} ${questions === 1 ? 'question' : 'questions'}` : '') +
+      (scrollShifts > 0 ? ` · ${scrollShifts} ${scrollShifts === 1 ? 'ScrollShift' : 'ScrollShifts'}` : ''),
+    dayScrollOnly: (scrollShifts: number) =>
+      `${scrollShifts} ${scrollShifts === 1 ? 'ScrollShift' : 'ScrollShifts'} completed`,
+    dayNoStudy: 'No study or ScrollShift this day',
     fractionsUp: (s: string) => `${s} up`,
     underCap: 'under cap',
     report: 'Paty report',
@@ -345,6 +355,8 @@ const en = {
     language: 'Language',
     guardian: 'Guardian',
     linked: 'Linked',
+    classTile: 'Class',
+    joinClassSub: 'Join a class',
     offline: 'Offline packs',
     appearance: 'Appearance',
     auto: 'Auto',
@@ -402,6 +414,8 @@ const en = {
     swipeDemo: 'Try the swipe demo',
     preview: 'Preview',
     setupBreaks: 'Set up learning breaks',
+    testScrollShift: 'Send a test ScrollShift',
+    testScrollShiftSent: 'Sent. Check your notifications.',
     demoControls: 'Demo controls',
     resetDemo: 'Reset demo data',
     resetConfirm: 'Tap again to reset',
@@ -946,14 +960,14 @@ const en = {
 type Widen<T> = T extends string
   ? string
   : T extends number
-    ? number
-    : T extends (...args: infer A) => infer R
-      ? (...args: A) => Widen<R>
-      : T extends readonly [unknown, ...unknown[]]
-        ? { [K in keyof T]: Widen<T[K]> }
-        : T extends readonly (infer U)[]
-          ? readonly Widen<U>[]
-          : { [K in keyof T]: Widen<T[K]> };
+  ? number
+  : T extends (...args: infer A) => infer R
+  ? (...args: A) => Widen<R>
+  : T extends readonly [unknown, ...unknown[]]
+  ? { [K in keyof T]: Widen<T[K]> }
+  : T extends readonly (infer U)[]
+  ? readonly Widen<U>[]
+  : { [K in keyof T]: Widen<T[K]> };
 
 export type Strings = Widen<typeof en>;
 export default en as Strings;

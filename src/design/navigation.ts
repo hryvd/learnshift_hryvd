@@ -29,18 +29,23 @@ export const sheetTransition = isAndroid
  */
 type Progress = Animated.AnimatedInterpolation<number>;
 
-export const tabTransition = {
-  transitionSpec: {
-    animation: 'timing' as const,
-    config: { duration: 220, easing: Easing.bezier(0.23, 1, 0.32, 1) },
-  },
-  sceneStyleInterpolator: ({ current }: { current: { progress: Progress } }) => ({
-    sceneStyle: {
-      // Outgoing screen leaves in the first ~40%; incoming arrives over the rest.
-      opacity: current.progress.interpolate({ inputRange: [-1, -0.6, 0, 0.6, 1], outputRange: [0, 0, 1, 0, 0] }),
-      transform: [
-        { translateX: current.progress.interpolate({ inputRange: [-1, 0, 1], outputRange: [-6, 0, 6] }) },
-      ],
+export function makeTabTransition(bg: string) {
+  return {
+    transitionSpec: {
+      animation: 'timing' as const,
+      config: { duration: 220, easing: Easing.bezier(0.23, 1, 0.32, 1) },
     },
-  }),
-};
+    sceneStyleInterpolator: ({ current }: { current: { progress: Progress } }) => ({
+      sceneStyle: {
+        backgroundColor: bg,
+        // Keep opacity above zero so the host container never peeks through as a flash mid-crossfade.
+        opacity: current.progress.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.35, 1, 0.35] }),
+        transform: [
+          { translateX: current.progress.interpolate({ inputRange: [-1, 0, 1], outputRange: [-6, 0, 6] }) },
+        ],
+      },
+    }),
+  };
+}
+
+export const tabTransition = makeTabTransition('transparent');

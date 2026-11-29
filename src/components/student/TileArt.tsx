@@ -149,3 +149,32 @@ export function TutorArt({ size = 92 }: Art) {
     </Svg>
   );
 }
+
+/** Classroom chalkboard with oak frame and chalk lines for the Class tile. */
+export function ClassArt({ size = 92 }: Art) {
+  const id = useGid();
+  const shadowOpacity = useShadowOpacity();
+  return (
+    <Svg width={size} height={size} viewBox="0 0 100 100">
+      <Defs>
+        <LinearGradient id={`cb${id}`} x1="0" y1="0" x2="1" y2="1">
+          <Stop offset="0" stopColor="#35755B" />
+          <Stop offset="1" stopColor="#1D4B38" />
+        </LinearGradient>
+        <LinearGradient id={`cf${id}`} x1="0" y1="0" x2="0" y2="1">
+          <Stop offset="0" stopColor="#E6B27A" />
+          <Stop offset="1" stopColor="#B97B42" />
+        </LinearGradient>
+      </Defs>
+      <Ellipse cx={50} cy={92} rx={34} ry={5} fill="#000" opacity={shadowOpacity} />
+      <Rect x={12} y={22} width={76} height={56} rx={12} fill={`url(#cf${id})`} />
+      <Rect x={17} y={27} width={66} height={44} rx={8} fill={`url(#cb${id})`} />
+      <Rect x={25} y={36} width={34} height={4.5} rx={2.25} fill="#FFF7DF" opacity={0.92} />
+      <Rect x={25} y={45} width={22} height={4} rx={2} fill="#FFF7DF" opacity={0.62} />
+      <Rect x={25} y={54} width={28} height={4} rx={2} fill="#FFF7DF" opacity={0.45} />
+      <Circle cx={69} cy={42} r={7} fill="#E68A5C" opacity={0.9} />
+      <Rect x={54} y={67} width={16} height={4.5} rx={2.25} fill="#FFFFFF" opacity={0.9} />
+      <Rect x={22} y={76} width={56} height={5} rx={2.5} fill="#A36834" />
+    </Svg>
+  );
+}

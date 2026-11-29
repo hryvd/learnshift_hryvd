@@ -4,11 +4,9 @@ import { router } from 'expo-router';
 import {
   ArrowRight,
   BookOpen,
-  CheckCircle,
   Clock,
   Flame,
   GearSix,
-  MonitorPlay,
   MoonStars,
   ShieldCheck,
   UsersThree,
@@ -65,6 +63,7 @@ export default function Home() {
   const paused = useAppStore((s) => s.paused);
   const lang = useAppStore((s) => s.lang);
   const usage = useAppStore((s) => s.usage);
+  const learnMinutes = useAppStore((s) => s.learnMinutes);
   const breaksToday = useAppStore((s) => s.breaksToday);
   const built = useAppStore((s) => s.built);
   const coins = useAppStore((s) => s.coins);
@@ -83,44 +82,54 @@ export default function Home() {
   const islaW = Math.min(340, Math.max(220, cardW - space.card * 2));
 
   const summary = useMemo(() => {
-    const todayRow = usage.find((u) => u.day === todayKey());
+    const today = todayKey();
+    const todayRow = usage.find((u) => u.day === today);
     const videoMin = todayRow?.video ?? 0;
     const socialMin = todayRow?.social ?? 0;
     const gamesMin = todayRow?.games ?? 0;
     const trackedLeisure = videoMin + socialMin + gamesMin;
-    const hasTrackedUsage =
-      todayRow != null && (todayRow.total > 0 || trackedLeisure > 0 || (todayRow.learning ?? 0) > 0);
-    const entertainmentMinutes = hasTrackedUsage ? trackedLeisure : live.usedMinutes;
-    const learningMinutes = Math.max(todayRow?.learning ?? 0, breaksToday * 2);
-    const nonLeisureTotal = Math.max(0, live.usedMinutes - entertainmentMinutes);
-    const otherMinutes = Math.max(nonLeisureTotal, learningMinutes);
+    const hasTrackedUsage = todayRow != null && (todayRow.total > 0 || trackedLeisure > 0);
+    // Learning tracks actual LearnShift study & ScrollShift answering time, never uncategorized phone apps.
+    const learningMinutes = Math.max(
+      todayRow?.learning ?? 0,
+      learnMinutes[today] ?? 0,
+      breaksToday > 0 ? Math.max(1, breaksToday) : 0,
+    );
+    const otherAppsMin = Math.max(0, live.usedMinutes - trackedLeisure - learningMinutes);
+    const entertainmentMinutes = hasTrackedUsage
+      ? trackedLeisure + otherAppsMin
+      : Math.max(0, live.usedMinutes - learningMinutes);
     const [num, unit] = splitDuration(entertainmentMinutes);
     const cap = formatDuration(live.capMinutes);
     const leisureProgress = live.capMinutes > 0 ? Math.min(1, entertainmentMinutes / live.capMinutes) : 0;
-    const totalActive = entertainmentMinutes + otherMinutes;
+    const totalActive = entertainmentMinutes + learningMinutes;
     const leisureShare = totalActive > 0 ? Math.round((entertainmentMinutes / totalActive) * 100) : 0;
-    const otherShare = totalActive > 0 ? Math.max(0, 100 - leisureShare) : 0;
+    const learningShare = totalActive > 0 ? Math.max(0, 100 - leisureShare) : 0;
     const tooMuchLeisure =
-      leisureProgress >= 0.7 || (entertainmentMinutes >= 30 && entertainmentMinutes > otherMinutes * 2);
+      leisureProgress >= 0.7 || (entertainmentMinutes >= 30 && entertainmentMinutes > learningMinutes * 2);
     return {
       videoMin,
       socialMin,
       gamesMin,
+      otherAppsMin,
       learningMinutes,
       entertainmentMinutes,
-      otherMinutes,
       num,
       unit,
       cap,
       leisureProgress,
       totalActive,
       leisureShare,
-      otherShare,
+      learningShare,
       tooMuchLeisure,
     };
-  }, [usage, breaksToday, live.usedMinutes, live.capMinutes]);
+  }, [usage, learnMinutes, breaksToday, live.usedMinutes, live.capMinutes]);
 
   const entText = formatDuration(summary.entertainmentMinutes);
+  const entBreakdown =
+    summary.otherAppsMin > 0
+      ? `Video ${summary.videoMin}m · Social ${summary.socialMin}m · Games ${summary.gamesMin}m · ${fil ? 'Iba' : 'Other'} ${summary.otherAppsMin}m`
+      : `Video ${summary.videoMin}m · Social ${summary.socialMin}m · Games ${summary.gamesMin}m`;
 
   return (
     <Screen tabs onRefresh={refreshHome}>
@@ -143,40 +152,12 @@ export default function Home() {
 
       <Stagger index={0}>
         <Card style={styles.leisureCard}>
-          <View style={styles.leisureTop}>
-            <View style={styles.leisureTitleRow}>
-              <MonitorPlay size={16} weight="fill" color={summary.tooMuchLeisure ? c.accent : c.textSecondary} />
-              <Text variant="overline" color={summary.tooMuchLeisure ? 'accent' : 'textSecondary'}>
-                {fil ? 'ORAS SA LIBANGAN · NGAYON' : 'ENTERTAINMENT SCREEN TIME · TODAY'}
-              </Text>
-            </View>
-            <Chip
-              label={
-                summary.tooMuchLeisure
-                  ? fil
-                    ? 'Sobra sa libangan'
-                    : 'Too much leisure'
-                  : fil
-                    ? `Sakop: 0m – ${summary.cap}`
-                    : `Range: 0m – ${summary.cap}`
-              }
-              icon={
-                summary.tooMuchLeisure ? (
-                  <WarningCircle size={12} weight="fill" color={c.accent} />
-                ) : (
-                  <CheckCircle size={12} weight="fill" color={c.success} />
-                )
-              }
-              tint={summary.tooMuchLeisure ? { bg: c.accentTint, fg: c.accent } : { bg: c.inset, fg: c.success }}
-            />
-          </View>
-
           <View style={styles.center}>
             <TickGauge
               progress={summary.leisureProgress}
               width={gaugeW}
               color={summary.tooMuchLeisure ? c.accent : live.risk.level === 'winddown' ? c.indigo : c.accent}
-              accessibilityLabel={`${entText} of ${summary.cap} entertainment range`}
+              accessibilityLabel={`${entText} entertainment screen time today`}
             >
               <View style={styles.heroNum}>
                 <AnimatedNumber value={summary.num} variant="display" fromZero={false} />
@@ -185,12 +166,20 @@ export default function Home() {
                 </Text>
               </View>
               <Text variant="subhead">
-                {fil ? `Range sa libangan · 0m – ${summary.cap}` : `Entertainment range · 0m – ${summary.cap}`}
+                {fil ? 'Oras sa libangan · ngayon' : 'Entertainment screen time · today'}
               </Text>
               <Text variant="caption" color="textSecondary">
-                {fil ? 'Video, social at games lang' : 'Videos, social & games only'}
+                {fil ? 'Social, video at ibang app' : 'Social, video & other apps'}
               </Text>
             </TickGauge>
+            {summary.tooMuchLeisure ? (
+              <Chip
+                label={fil ? 'Sobra sa libangan' : 'Too much leisure'}
+                icon={<WarningCircle size={12} weight="fill" color={c.accent} />}
+                tint={{ bg: c.accentTint, fg: c.accent }}
+                style={styles.warnChip}
+              />
+            ) : null}
           </View>
 
           {summary.totalActive > 0 ? (
@@ -201,9 +190,9 @@ export default function Home() {
                   value: Math.max(0.02, summary.entertainmentMinutes),
                   color: summary.tooMuchLeisure ? c.accent : c.warning,
                 },
-                { value: Math.max(0.02, summary.otherMinutes), color: c.success },
+                { value: Math.max(0.02, summary.learningMinutes), color: c.success },
               ]}
-              accessibilityLabel={`${summary.leisureShare}% entertainment vs ${summary.otherShare}% learning and other`}
+              accessibilityLabel={`${summary.leisureShare}% entertainment vs ${summary.learningShare}% learning`}
             />
           ) : null}
 
@@ -213,33 +202,23 @@ export default function Home() {
                 {fil ? `Libangan (${summary.leisureShare}%)` : `Entertainment (${summary.leisureShare}%)`}
               </Text>
               <Text variant="title">{entText}</Text>
-              <Text variant="caption" color="textSecondary" numberOfLines={1}>
-                Video {summary.videoMin}m · Social {summary.socialMin}m · Games {summary.gamesMin}m
+              <Text variant="caption" color="textSecondary" numberOfLines={2}>
+                {entBreakdown}
               </Text>
             </View>
             <View style={[styles.compareBox, { backgroundColor: c.inset }]}>
               <Text variant="caption" color="success" style={fontFor(700)}>
-                {fil ? `Pag-aaral at Iba (${summary.otherShare}%)` : `Learning & Other (${summary.otherShare}%)`}
+                {fil ? `Pag-aaral (${summary.learningShare}%)` : `Learning (${summary.learningShare}%)`}
               </Text>
-              <Text variant="title">{formatDuration(summary.otherMinutes)}</Text>
-              <Text variant="caption" color="textSecondary" numberOfLines={1}>
-                {summary.learningMinutes > 0
-                  ? `${formatDuration(summary.learningMinutes)} ${fil ? 'pag-aaral' : 'study'} · ${breaksToday} ${fil ? 'pahinga' : 'breaks'}`
-                  : `${breaksToday} ${fil ? 'pahingang aral' : 'learning breaks'}`}
+              <Text variant="title">{formatDuration(summary.learningMinutes)}</Text>
+              <Text variant="caption" color="textSecondary" numberOfLines={2}>
+                {breaksToday > 0
+                  ? `${fil ? 'LearnShift at ScrollShift' : 'LearnShift & ScrollShift'} · ${breaksToday} ${breaksToday === 1 ? 'ScrollShift' : 'ScrollShifts'}`
+                  : fil
+                    ? 'Oras sa LearnShift'
+                    : 'LearnShift study time'}
               </Text>
             </View>
-          </View>
-
-          <View style={[styles.insightBox, { backgroundColor: summary.tooMuchLeisure ? c.accentTint : c.inset }]}>
-            <Text variant="subhead" color={summary.tooMuchLeisure ? 'accent' : 'textSecondary'}>
-              {summary.tooMuchLeisure
-                ? fil
-                  ? `Karamihan sa oras mo sa screen (${entText} sa 0m – ${summary.cap}) ay napupunta sa libangan kaysa sa pag-aaral o ibang gawain.`
-                  : `Most of your screen time (${entText} of 0m – ${summary.cap}) is going to entertainment rather than learning or other things.`
-                : fil
-                  ? `Nagamit mo ang ${entText} sa 0m – ${summary.cap} mong range sa libangan ngayon, at may oras pa para sa pag-aaral at pahinga.`
-                  : `You’ve used ${entText} of your 0m – ${summary.cap} entertainment range today, leaving room for learning and rest.`}
-            </Text>
           </View>
         </Card>
       </Stagger>
@@ -296,38 +275,16 @@ export default function Home() {
               return (
                 <>
                   <View style={styles.islaHead}>
-                    <View style={styles.flex}>
+                    <PressableScale
+                      onPress={() => router.push('/isla')}
+                      accessibilityLabel={t.home.openIsla}
+                      style={styles.flex}
+                    >
                       <Text variant="headline">{t.home.islaTitle}</Text>
                       <Text variant="subhead" numberOfLines={1}>
                         {t.home.islaSub(coins.toLocaleString('en-US'))}
                       </Text>
-                    </View>
-                    {socialEnabled && activeArch ? (
-                      <Chip
-                        label={t.home.kapuluanStreak(activeArch.streakDays)}
-                        kind="tinted"
-                        icon={<Flame size={13} weight="fill" color={c.accent} />}
-                      />
-                    ) : null}
-                  </View>
-
-                  {socialEnabled && activeArch ? (
-                    <Text variant="caption" color={driftingMate ? 'warning' : 'textSecondary'} numberOfLines={1}>
-                      {sagwanBanner ??
-                        (driftingMate
-                          ? t.home.kapuluanDrift(mateFirst)
-                          : t.home.kapuluanAllGood(activeArch.members.length))}
-                    </Text>
-                  ) : null}
-
-                  <View style={styles.islaActions}>
-                    <PillButton
-                      label={t.home.openIsla}
-                      size="sm"
-                      kind="primary"
-                      soft
-                      onPress={() => router.push('/isla')}
-                    />
+                    </PressableScale>
                     {socialEnabled ? (
                       <PillButton
                         label={incomingCount > 0 ? t.home.friendsBtnRequests(incomingCount) : t.home.friendsBtn}
@@ -337,7 +294,31 @@ export default function Home() {
                         onPress={() => router.push('/friends')}
                       />
                     ) : null}
-                    {socialEnabled && activeArch && driftingMate ? (
+                  </View>
+
+                  {socialEnabled && activeArch ? (
+                    <View style={styles.islaStatusRow}>
+                      <Chip
+                        label={t.home.kapuluanStreak(activeArch.streakDays)}
+                        kind="tinted"
+                        icon={<Flame size={13} weight="fill" color={c.accent} />}
+                      />
+                      <Text
+                        variant="caption"
+                        color={driftingMate ? 'warning' : 'textSecondary'}
+                        numberOfLines={1}
+                        style={styles.flex}
+                      >
+                        {sagwanBanner ??
+                          (driftingMate
+                            ? t.home.kapuluanDrift(mateFirst)
+                            : t.home.kapuluanAllGood(activeArch.members.length))}
+                      </Text>
+                    </View>
+                  ) : null}
+
+                  {socialEnabled && activeArch && driftingMate ? (
+                    <View style={styles.islaActions}>
                       <PillButton
                         label={t.home.throwSagwan}
                         size="sm"
@@ -350,8 +331,8 @@ export default function Home() {
                           });
                         }}
                       />
-                    ) : null}
-                  </View>
+                    </View>
+                  ) : null}
                 </>
               );
             })()}
@@ -411,20 +392,17 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
   icon: { width: 48, height: 48, borderRadius: 24, alignItems: 'center', justifyContent: 'center' },
   leisureCard: { gap: 14 },
-  leisureTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' },
-  leisureTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
+  warnChip: { marginTop: 8 },
   center: { alignItems: 'center' },
   islaHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  islaStatusRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   islaCard: { overflow: 'hidden' },
   islaArt: { alignItems: 'center', paddingTop: 8 },
   islaBody: { gap: 10, padding: space.card, paddingTop: 4 },
   islaActions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, paddingTop: 2 },
-  islaText: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: space.card, paddingTop: 4 },
-  islaPill: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 },
   heroNum: { flexDirection: 'row', alignItems: 'flex-end' },
   unit: { marginBottom: 8, marginLeft: 2 },
   compareBox: { flex: 1, borderRadius: radius.inset, padding: 12, gap: 4 },
-  insightBox: { borderRadius: radius.inset, padding: 12 },
   hero: { gap: 20, paddingVertical: 24 },
   heroHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   headline: { marginTop: 12, fontSize: 30, lineHeight: 36 },

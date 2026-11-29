@@ -41,8 +41,34 @@ export default function Insights() {
   const learnDays = useAppStore((s) => s.learnDays);
   const learnMinutes = useAppStore((s) => s.learnMinutes);
   const usage = useAppStore((s) => s.usage);
+  const nudges = useAppStore((s) => s.nudges);
   const history = useAppStore((s) => s.history);
-  const heat = useMemo(() => (IS_PITCH ? seedHeatmap(WEEKS) : learnHeatmap(learnDays, WEEKS)), [learnDays]);
+
+  const scrollShiftDays = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const u of usage) {
+      if (u.breaks > 0) map[u.day] = u.breaks;
+    }
+    const today = todayKey();
+    if (breaksToday > (map[today] ?? 0)) map[today] = breaksToday;
+    const nudgeCounts: Record<string, number> = {};
+    for (const n of nudges) {
+      if (n.response === 'quiet') continue;
+      const d = new Date(n.at);
+      if (Number.isNaN(d.getTime())) continue;
+      const day = todayKey(d);
+      nudgeCounts[day] = (nudgeCounts[day] ?? 0) + 1;
+    }
+    for (const [day, count] of Object.entries(nudgeCounts)) {
+      map[day] = Math.max(map[day] ?? 0, count);
+    }
+    return map;
+  }, [usage, breaksToday, nudges]);
+
+  const heat = useMemo(
+    () => (IS_PITCH ? seedHeatmap(WEEKS) : learnHeatmap(learnDays, WEEKS, new Date(), scrollShiftDays)),
+    [learnDays, scrollShiftDays],
+  );
   const months = useMemo(() => heatmapMonths(WEEKS, t.months), [t.months]);
 
   // Learning days this month = non-zero cells in the current month.
@@ -52,7 +78,7 @@ export default function Insights() {
     return heat.slice(lastIndex - today.getDate() + 1, lastIndex + 1).filter((v) => v > 0).length;
   }, [heat]);
 
-  // What a tapped heatmap day shows: the date, minutes studied and questions answered.
+  // What a tapped heatmap day shows: date, minutes studied, questions answered, and ScrollShifts.
   const describeDay = (index: number) => {
     const date = heatmapDate(index, WEEKS);
     if (!date) return null;
@@ -65,12 +91,15 @@ export default function Insights() {
         : [0, 4, 10, 18, 28][level] + (index % 4)
       : Math.max(usage.find((u) => u.day === key)?.learning ?? 0, learnMinutes[key] ?? 0);
     const questions = IS_PITCH ? [0, 2, 5, 8, 12][level] : (learnDays[key] ?? 0);
+    const scrollShifts = IS_PITCH ? (level > 0 ? Math.max(1, Math.floor(level / 2)) : 0) : (scrollShiftDays[key] ?? 0);
     return {
       title: t.insights.dayDate(t.days.long[date.getDay()], t.months[date.getMonth()], date.getDate()),
       body:
-        minutes === 0 && questions === 0
+        minutes === 0 && questions === 0 && scrollShifts === 0
           ? t.insights.dayNoStudy
-          : t.insights.dayStudied(formatDuration(minutes), questions),
+          : minutes === 0 && questions === 0
+            ? t.insights.dayScrollOnly(scrollShifts)
+            : t.insights.dayStudied(formatDuration(minutes), questions, scrollShifts),
     };
   };
 
@@ -98,7 +127,10 @@ export default function Insights() {
       <Stagger index={i++}>
         <Card style={styles.gap}>
           <View style={styles.rowBetween}>
-            <Text variant="headline">{t.insights.learningDays}</Text>
+            <View style={styles.flex}>
+              <Text variant="headline">{t.insights.learningDays}</Text>
+              <Text variant="subhead">{t.insights.learningDaysSub(week.breaks)}</Text>
+            </View>
             <View style={styles.inline}>
               <Text variant="title">{learningDays}</Text>
               <Text variant="caption"> {t.insights.days}</Text>

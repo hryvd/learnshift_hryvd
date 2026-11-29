@@ -138,7 +138,12 @@ export function heatmapDate(index: number, weeks: number, today = new Date()): D
   return d;
 }
 
-export function learnHeatmap(days: Record<string, number>, weeks: number, today = new Date()): number[] {
+export function learnHeatmap(
+  days: Record<string, number>,
+  weeks: number,
+  today = new Date(),
+  scrollShifts?: Record<string, number>,
+): number[] {
   const total = weeks * 7;
   const lastIndex = total - 1 - (6 - today.getDay());
   return Array.from({ length: total }, (_, i) => {
@@ -146,7 +151,7 @@ export function learnHeatmap(days: Record<string, number>, weeks: number, today 
     const d = new Date(today.getTime() - (lastIndex - i) * 24 * 3600 * 1000);
     const y = d.getFullYear();
     const key = `${y}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    const n = days[key] ?? 0;
+    const n = (days[key] ?? 0) + (scrollShifts?.[key] ?? 0) * 2;
     return n === 0 ? 0 : n < 3 ? 1 : n < 6 ? 2 : n < 10 ? 3 : 4;
   });
 }

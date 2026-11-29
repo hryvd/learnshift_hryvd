@@ -1,13 +1,12 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
-import { Redirect, router } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { ChalkboardTeacher, HouseLine, SignOut, Trash } from '@/components/ui/icons';
 
 import { AccountManageSection } from '@/components/account/AccountManageSection';
 import { DeleteAccountSheet } from '@/components/account/DeleteAccountSheet';
 import { PatyAvatar } from '@/components/mascot/Paty';
-import { MonitorSetup } from '@/components/student/MonitorSetup';
 import { Card, IconButton, ListGroup, ListRow, Notice, PillButton, SheetHeader, Text, TextField } from '@/components/ui';
 import { haptic } from '@/design/haptics';
 import { useTheme } from '@/design/theme';
@@ -16,8 +15,7 @@ import { useT } from '@/i18n/useT';
 import { IS_PITCH } from '@/lib/config';
 import * as api from '@/services/backend/api';
 import { pullStudent } from '@/services/backend/sync';
-import { forgetDevice, platform, testNudge } from '@/services/monitor';
-import { useDevice } from '@/services/monitor/bridge';
+import { forgetDevice } from '@/services/monitor';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuth } from '@/store/useAuth';
 
@@ -31,7 +29,9 @@ export default function Account() {
   const guardianName = useAppStore((s) => s.guardian.name);
   const accountRequests = useAppStore((s) => s.accountRequests);
   const classes = useAppStore((s) => s.classes);
-  const running = useDevice((s) => s.status.running);
+  const { section } = useLocalSearchParams<{ section?: string }>();
+  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const classYRef = useRef<number | null>(null);
   const hasGuardian = guardians.length > 0;
   const pendingSignOut = accountRequests.find((r) => r.kind === 'sign_out' && r.status === 'pending');
   const approvedSignOut = accountRequests.find((r) => r.kind === 'sign_out' && r.status === 'approved');
@@ -57,6 +57,11 @@ export default function Account() {
       live = false;
     };
   }, [profile?.role]);
+  useEffect(() => {
+    if (section !== 'class' || classYRef.current == null) return;
+    scrollRef.current?.scrollTo({ y: Math.max(0, classYRef.current - 12), animated: true });
+  }, [section]);
+
   const loadCode = (regenerate: boolean) =>
     api
       .myLinkCode(regenerate)
@@ -142,6 +147,7 @@ export default function Account() {
     <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.root, { backgroundColor: c.bg }]}>
       <SheetHeader title="Account" right={{ label: t.common.done, onPress: () => router.back() }} />
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 32 }]}
         keyboardShouldPersistTaps="handled"
       >
@@ -214,66 +220,61 @@ export default function Account() {
           <PillButton label={t.acct.newCode} kind="neutral" size="sm" onPress={() => loadCode(true)} />
         </Card>
 
-        <Text variant="overline" style={styles.label}>
-          {t.acct.classTitle}
-        </Text>
-        {classes.length ? (
-          <ListGroup>
-            {classes.map((k) => (
-              <ListRow
-                key={k.id}
-                title={k.name}
-                icon={<ChalkboardTeacher size={20} weight="fill" color={c.tabInsights} />}
-                chevron={false}
-                right={
-                  <IconButton
-                    kind="close"
-                    tone="inset"
-                    size={32}
-                    accessibilityLabel={`Leave ${k.name}`}
-                    onPress={() => run(() => api.leaveClass(k.id))}
-                  />
-                }
-              />
-            ))}
-          </ListGroup>
-        ) : null}
-        <Card style={styles.gap}>
-          <TextField
-            label={t.acct.classCode}
-            placeholder="ABC234"
-            value={classCode}
-            onChangeText={(v) => setClassCode(v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
-            code
-            autoCapitalize="characters"
-          />
-          <PillButton
-            label={t.acct.join}
-            disabled={busy || classCode.length < 6}
-            onPress={() =>
-              run(async () => {
-                const r = await api.joinClass(classCode);
-                setClassCode('');
-                setInfo(t.acct.joined(r.name));
-                haptic.success();
-              })
-            }
-          />
-        </Card>
-
-        <Text variant="overline" style={styles.label}>
-          {platform === 'none' ? t.acct.monitorWeb : running ? t.acct.monitorOn : t.acct.monitorOff}
-        </Text>
-        <MonitorSetup />
-        {platform !== 'none' ? (
-          <PillButton
-            label={t.acct.testNudge}
-            kind="neutral"
-            onPress={() => {
-              if (testNudge('checkin')) setInfo(t.acct.testSent);
-            }}
-          />
-        ) : null}
+        <View
+          style={styles.classSection}
+          onLayout={(e) => {
+            const y = e.nativeEvent.layout.y;
+            classYRef.current = y;
+            if (section === 'class') scrollRef.current?.scrollTo({ y: Math.max(0, y - 12), animated: true });
+          }}
+        >
+          <Text variant="overline" style={styles.label}>
+            {t.acct.classTitle}
+          </Text>
+          {classes.length ? (
+            <ListGroup>
+              {classes.map((k) => (
+                <ListRow
+                  key={k.id}
+                  title={k.name}
+                  icon={<ChalkboardTeacher size={20} weight="fill" color={c.tabInsights} />}
+                  chevron={false}
+                  right={
+                    <IconButton
+                      kind="close"
+                      tone="inset"
+                      size={32}
+                      accessibilityLabel={`Leave ${k.name}`}
+                      onPress={() => run(() => api.leaveClass(k.id))}
+                    />
+                  }
+                />
+              ))}
+            </ListGroup>
+          ) : null}
+          <Card style={styles.gap}>
+            <TextField
+              label={t.acct.classCode}
+              placeholder="ABC234"
+              value={classCode}
+              onChangeText={(v) => setClassCode(v.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
+              code
+              autoCapitalize="characters"
+            />
+            <PillButton
+              label={t.acct.join}
+              disabled={busy || classCode.length < 6}
+              onPress={() =>
+                run(async () => {
+                  const r = await api.joinClass(classCode);
+                  setClassCode('');
+                  setInfo(t.acct.joined(r.name));
+                  haptic.success();
+                })
+              }
+            />
+          </Card>
+        </View>
 
         <ListGroup style={styles.spaced}>
           <ListRow
@@ -321,6 +322,7 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
   body: { paddingHorizontal: space.screen, gap: 10, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  classSection: { gap: 10 },
   me: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   gap: { gap: 12, alignItems: 'stretch' },
   label: { marginTop: 14, paddingHorizontal: 4 },

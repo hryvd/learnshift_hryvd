@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router, type Href } from 'expo-router';
-import { CaretLeft, Clock, Eye, HouseLine, Info, ShieldCheck, GearSix, Trash } from '@/components/ui/icons';
+import { CaretLeft, Clock, Eye, Info, Lightning, ShieldCheck, GearSix, Trash } from '@/components/ui/icons';
 
 import { Screen } from '@/components/student/Screen';
 import {
@@ -10,6 +10,7 @@ import {
   ListGroup,
   ListRow,
   NavBar,
+  Notice,
   PressableScale,
   Stagger,
   Text,
@@ -23,7 +24,7 @@ import { useT } from '@/i18n/useT';
 import { IS_PITCH } from '@/lib/config';
 import { flushStudent } from '@/services/backend/sync';
 import { BREAK_INTERVAL_PRESETS, snapBreakIntervalSec } from '@/services/learningBreak';
-import { openBatterySettings, openOverlaySettings, openScrollSettings, platform, requestAccess } from '@/services/monitor';
+import { openBatterySettings, openOverlaySettings, openScrollSettings, platform, requestAccess, testNudge } from '@/services/monitor';
 import { useDevice } from '@/services/monitor/bridge';
 import { useAuth } from '@/store/useAuth';
 import { DEFAULT_SENTINEL, useAppStore } from '@/store/useAppStore';
@@ -43,6 +44,7 @@ export default function Advanced() {
   const devStatus = useDevice((s) => s.status);
   const [confirmReset, setConfirmReset] = useState(false);
   const [resetDone, setResetDone] = useState(false);
+  const [nudgeSent, setNudgeSent] = useState(false);
   const locked = guardianBreakSec != null;
 
   const syncSettingNow = () => {
@@ -153,11 +155,17 @@ export default function Advanced() {
           {a.tools}
         </Text>
         <ListGroup>
-          {!IS_PITCH ? (
+          {platform !== 'none' ? (
             <ListRow
-              title={a.setupBreaks}
-              icon={<HouseLine size={20} weight="fill" color={c.accent} />}
-              onPress={() => router.push('/account')}
+              title={a.testScrollShift}
+              icon={<Lightning size={20} weight="fill" color={c.accent} />}
+              chevron={false}
+              onPress={() => {
+                if (testNudge('checkin')) {
+                  haptic.success();
+                  setNudgeSent(true);
+                }
+              }}
             />
           ) : null}
           <ListRow
@@ -180,6 +188,7 @@ export default function Advanced() {
             />
           ) : null}
         </ListGroup>
+        {nudgeSent ? <Notice text={a.testScrollShiftSent} tone="success" /> : null}
       </Stagger>
 
       {IS_PITCH ? (

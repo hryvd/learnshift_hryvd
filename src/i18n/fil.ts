@@ -283,8 +283,13 @@ const fil: Strings = {
     offline: 'Offline packs',
     offlineStatus: (n) => `${n} naka-save`,
     mapTitle: 'Mapa ng skills',
-    mapSub: (grade: number) => (grade === 7 ? 'Math ng Grade 7' : `Pundasyon ng Math sa Grade 7 · Grade ${grade} ka`),
-    mathTab: (grade: number) => (grade >= 7 ? 'Dagdag na math practice' : `Math ng Grade ${grade}`),
+    mapSub: (grade: number, subjectLabel?: string) =>
+      subjectLabel
+        ? `Grade ${grade} · ${subjectLabel}`
+        : grade === 7
+          ? 'Math ng Grade 7'
+          : `Pundasyon ng Math sa Grade 7 · Grade ${grade} ka`,
+    mathTab: (_grade: number) => 'Mapa ng skills',
     earlyMathTitle: (grade: number) => `Math para sa Grade ${grade}`,
     earlyMathSub: 'Maiikling tanong para sa baitang mo. Bubukas ang skill map sa Grade 7.',
     earlyMathStart: 'Simulan ang math practice',
@@ -319,6 +324,7 @@ const fil: Strings = {
   insights: {
     title: 'Ulat',
     learningDays: 'Araw ng pag-aaral',
+    learningDaysSub: (n: number) => `Pag-aaral at ScrollShift · ${n} ScrollShift`,
     days: 'araw',
     screenTime: 'Screen time',
     avg: (t) => `${t} karaniwan`,
@@ -329,11 +335,14 @@ const fil: Strings = {
     feed: 'Feed',
     thisWeek: 'ngayong linggo',
     taken: 'nagawa',
-    tapDayHint: 'Pindutin ang isang araw para makita kung gaano katagal ka nag-aral',
+    tapDayHint: 'Pindutin ang araw para makita ang aral at ScrollShift',
     dayDate: (weekday: string, month: string, day: number) => `${weekday}, ${month} ${day}`,
-    dayStudied: (time: string, questions: number) =>
-      `${time} nag-aral` + (questions > 0 ? ` · ${questions} tanong` : ''),
-    dayNoStudy: 'Walang pag-aaral sa araw na ito',
+    dayStudied: (time: string, questions: number, scrollShifts = 0) =>
+      `${time} nag-aral` +
+      (questions > 0 ? ` · ${questions} tanong` : '') +
+      (scrollShifts > 0 ? ` · ${scrollShifts} ScrollShift` : ''),
+    dayScrollOnly: (scrollShifts: number) => `${scrollShifts} ScrollShift ang natapos`,
+    dayNoStudy: 'Walang aral o ScrollShift sa araw na ito',
     fractionsUp: (s) => `Tumaas ang ${s}`,
     underCap: 'pasok sa limit',
     report: 'Ulat ni Paty',
@@ -351,6 +360,8 @@ const fil: Strings = {
     language: 'Wika',
     guardian: 'Guardian',
     linked: 'Naka-link',
+    classTile: 'Klase',
+    joinClassSub: 'Sumali sa klase',
     offline: 'Offline packs',
     appearance: 'Itsura',
     auto: 'Auto',
@@ -408,6 +419,8 @@ const fil: Strings = {
     swipeDemo: 'Subukan ang pag-swipe',
     preview: 'Preview',
     setupBreaks: 'I-setup ang learning breaks',
+    testScrollShift: 'Magpadala ng test na ScrollShift',
+    testScrollShiftSent: 'Naipadala. Tingnan ang notifications mo.',
     demoControls: 'Demo controls',
     resetDemo: 'I-reset ang demo data',
     resetConfirm: 'Pindutin ulit para i-reset',

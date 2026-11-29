@@ -8,8 +8,8 @@ import { ShiftMorph } from '@/components/student/ShiftMorph';
 import { TabBar, type TabKey } from '@/components/ui';
 import { BarBlurHost, BarBlurTarget, type WindowRect } from '@/components/ui/FloatingBar';
 import { useReducedMotion } from '@/design/motion';
+import { makeTabTransition } from '@/design/navigation';
 import { useTheme } from '@/design/theme';
-import { tabTransition } from '@/design/navigation';
 import { useT } from '@/i18n/useT';
 import { useSession } from '@/store/useSession';
 
@@ -21,8 +21,8 @@ const isTab = (s: string | undefined): s is TabKey => !!s && (TAB_KEYS as readon
  * the floating bar so it covers the bar cleanly when expanded.
  */
 export default function TabsLayout() {
-  const t = useT();
   const { c } = useTheme();
+  const t = useT();
   const open = useSession((s) => s.shiftOpen);
   const setOpen = useSession((s) => s.setShiftOpen);
   const [origin, setOrigin] = useState<WindowRect | null>(null);
@@ -47,12 +47,12 @@ export default function TabsLayout() {
 
   return (
     <BarBlurHost>
-      <View style={styles.root}>
-        <BarBlurTarget style={styles.root}>
+      <View style={[styles.root, { backgroundColor: c.bg }]}>
+        <BarBlurTarget style={[styles.root, { backgroundColor: c.bg }]}>
           {/* The screen recedes slightly behind the open Shift card (iOS sheet depth). */}
           <Animated.View style={[styles.root, { backgroundColor: c.bg }, recede]}>
             <Tabs
-              screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.bg }, ...tabTransition }}
+              screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.bg }, ...makeTabTransition(c.bg) }}
               tabBar={() => null}
             >
               <Tabs.Screen name="home" />

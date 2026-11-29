@@ -104,22 +104,24 @@ export function BarBlurTarget({ children, style }: { children: ReactNode; style?
  */
 const TONE = {
   day: {
-    wash: 'rgba(255,255,255,0.62)',
+    wash: 'rgba(255,255,255,0.34)',
     /** Shown only until the live blur samples, so the bar never flashes black. */
-    frost: 'rgba(246,245,241,0.92)',
-    wrap: 'inset 0 0 0 0.5px rgba(255,255,255,0.55), inset 0 1px 10px rgba(255,255,255,0.75), inset 0 -1px 8px rgba(255,255,255,0.35)',
+    frost: 'rgba(246,245,241,0.78)',
+    wrap: 'inset 0 0 0 0.5px rgba(255,255,255,0.75), inset 0 1px 0 rgba(255,255,255,0.9), inset 0 -0.5px 0 rgba(28,25,20,0.06)',
+    edge: 'rgba(255,255,255,0.75)',
     drop: '0 10px 26px -8px rgba(28,25,20,0.22)',
   },
   night: {
-    wash: 'rgba(22,26,44,0.55)',
-    frost: 'rgba(22,26,44,0.92)',
-    wrap: 'inset 0 0 0 0.5px rgba(255,255,255,0.14), inset 0 1px 10px rgba(255,255,255,0.18), inset 0 -1px 8px rgba(255,255,255,0.08)',
+    wash: 'rgba(18,22,38,0.42)',
+    frost: 'rgba(18,22,38,0.82)',
+    wrap: 'inset 0 0 0 0.5px rgba(255,255,255,0.16), inset 0 1px 0 rgba(255,255,255,0.24), inset 0 -0.5px 0 rgba(0,0,0,0.35)',
+    edge: 'rgba(255,255,255,0.16)',
     drop: '0 10px 26px -8px rgba(0,0,0,0.5)',
   },
 };
 
-/** ~5% blur strength (expo-blur intensity is 0–100). */
-const BLUR = 5;
+/** Optical frosted glass blur intensity (expo-blur scale 0–100). */
+const BLUR = 14;
 
 /** The glass card that floats above the content. `inline` renders it in flow (gallery). */
 export function FloatingBarShell({
@@ -175,8 +177,14 @@ export function FloatingBarShell({
         {blur}
         {/* Brand-tinted wash keeps icons readable over busy content. */}
         <View style={[StyleSheet.absoluteFill, { backgroundColor: t.wash }]} />
-        {/* Edge light wrap: an inward glow along every edge, no stroke or sheen. */}
-        <View style={[StyleSheet.absoluteFill, styles.round, { boxShadow: t.wrap }]} />
+        {/* Edge-only optical glass refraction perimeter without milky inner haze. */}
+        <View
+          style={[
+            StyleSheet.absoluteFill,
+            styles.round,
+            { boxShadow: t.wrap, borderWidth: StyleSheet.hairlineWidth, borderColor: t.edge },
+          ]}
+        />
       </View>
     );
   }

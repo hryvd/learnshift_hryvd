@@ -29,7 +29,7 @@ export default function StudentLayout() {
   const sheet = { ...sheetTransition, contentStyle: { backgroundColor: c.bg } };
   const full = { presentation: 'fullScreenModal' as const, animation: 'fade' as const };
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { backgroundColor: c.bg }]}>
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg }, ...pushTransition }}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="simulate" options={{ animation: 'fade', contentStyle: { backgroundColor: '#000' } }} />

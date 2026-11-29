@@ -32,6 +32,9 @@ const INK = '#17352F';
 const GREEN = '#146B50';
 const COUNT = 5;
 
+const elapsedSeconds = (startedAt: number) =>
+  startedAt > 0 ? Math.max(2, Math.round((Date.now() - startedAt) / 1000)) : 10;
+
 /** A short, finite feed. Answers stay in this session, outside the backend sync queue. */
 export function FullQuizOverlay({
   appName,
@@ -106,6 +109,7 @@ function LearningFeed({
   const moving = useRef(false);
   const answered = useRef(false);
   const completed = useRef(false);
+  const questionStartedAt = useRef(0);
   const advanceRef = useRef<(() => void) | null>(null);
   const [translateY] = useState(() => new Animated.Value(0));
   const [fade] = useState(() => new Animated.Value(1));
@@ -149,6 +153,7 @@ function LearningFeed({
     return () => back.remove();
   }, [onUnlock, onHome]);
   useEffect(() => {
+    questionStartedAt.current = Date.now();
     if (reduced) moving.current = false;
   }, [index, reduced]);
 
@@ -159,11 +164,14 @@ function LearningFeed({
     setExplain(true);
     setNotice('');
     const correct = choice === q.answer;
+    const elapsedSec = elapsedSeconds(questionStartedAt.current);
     useAppStore.getState().recordFeedAttempt({
       questionId: q.id,
       subject: q.subject,
+      topic: q.topic,
       chosen: choice,
       correct,
+      seconds: elapsedSec,
       clientId: `${sessionId}:${index + 1}`,
       context: 'overlay',
     });

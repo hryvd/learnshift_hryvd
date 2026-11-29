@@ -1,10 +1,11 @@
 import { StyleSheet, View } from 'react-native';
+import Constants from 'expo-constants';
 import { router, type Href } from 'expo-router';
-import { FileText, GearSix, Info, Lifebuoy, ShieldCheck, Sparkle, UserCircle } from '@/components/ui/icons';
+import { CaretRight, FileText, GearSix, Info, Lifebuoy, ShieldCheck, Sparkle } from '@/components/ui/icons';
 
 import { PatyAvatar } from '@/components/mascot/Paty';
 import { Screen } from '@/components/student/Screen';
-import { BooksArt, LanguageArt, MoonArt, ShieldArt } from '@/components/student/TileArt';
+import { BooksArt, ClassArt, LanguageArt, MoonArt, ShieldArt } from '@/components/student/TileArt';
 import { Card, DarkTile, LargeTitleHeader, ListGroup, ListRow, SegmentedControl, Stagger, Text } from '@/components/ui';
 import { SUBJECTS } from '@/data/localQuestions';
 import { useTheme } from '@/design/theme';
@@ -59,6 +60,7 @@ export default function Profile() {
             </Text>
             <Text variant="subhead">{t.profile.grade(displayGrade, classes[0]?.name ?? '')}</Text>
           </View>
+          {!IS_PITCH ? <CaretRight size={18} color={c.textSecondary} /> : null}
         </Card>
       </Stagger>
 
@@ -100,6 +102,15 @@ export default function Profile() {
           onPress={() => router.push('/offline')}
           art={<BooksArt />}
         />
+        <DarkTile
+          title={t.profile.classTile}
+          status={classes.length ? classes.map((k) => k.name).join(' · ') : t.profile.joinClassSub}
+          statusAccent={classes.length === 0}
+          style={styles.wideTile}
+          height={98}
+          onPress={() => router.push(IS_PITCH ? '/learn' : { pathname: '/account', params: { section: 'class' } })}
+          art={<ClassArt />}
+        />
       </Stagger>
 
       <Stagger index={i++}>
@@ -128,13 +139,6 @@ export default function Profile() {
             icon={<Sparkle size={20} weight="fill" color={c.accent} />}
             onPress={() => router.push('/personalization' as Href)}
           />
-          {!IS_PITCH ? (
-            <ListRow
-              title={t.profile.account}
-              icon={<UserCircle size={20} weight="fill" color={c.accent} />}
-              onPress={() => router.push('/account')}
-            />
-          ) : null}
           <ListRow
             title={t.profile.advanced}
             icon={<GearSix size={20} weight="fill" color={c.textSecondary} />}
@@ -162,7 +166,7 @@ export default function Profile() {
           />
           <ListRow
             title={t.profile.version}
-            value="1.0.0"
+            value={Constants.expoConfig?.version ?? '1.0.11'}
             icon={<Info size={20} weight="fill" color={c.textSecondary} />}
             chevron={false}
           />
@@ -178,4 +182,5 @@ const styles = StyleSheet.create({
   me: { flexDirection: 'row', alignItems: 'center', gap: 14, marginTop: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.gap },
   tile: { flexBasis: '47%', flexGrow: 1 },
+  wideTile: { flexBasis: '100%', flexGrow: 1 },
 });

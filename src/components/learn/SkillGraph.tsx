@@ -10,6 +10,7 @@ import Animated, {
 import Svg, { Circle, G, Path, Text as SvgText } from 'react-native-svg';
 
 import { SHORT, SKILLS, SKILL_BY_ID, type SkillId } from '@/data/skills';
+import type { SubjectSkillNode } from '@/data/subjectSkills';
 import { haptic } from '@/design/haptics';
 import { ease, useReducedMotion } from '@/design/motion';
 import { useTheme } from '@/design/theme';
@@ -18,6 +19,24 @@ import { useL } from '@/i18n/useT';
 
 const AnimatedCircle = Animated.createAnimatedComponent(Circle);
 const AnimatedG = Animated.createAnimatedComponent(G);
+
+type GraphNodeData = {
+  id: string;
+  label: string;
+  shortLabel: string;
+  prereqs: string[];
+  pos: { x: number; y: number };
+};
+
+type BaseProps = {
+  nodes: readonly GraphNodeData[];
+  mastery: Readonly<Record<string, number>>;
+  root: string;
+  blocked: readonly string[];
+  width: number;
+  onPress?: (id: string) => void;
+  reveal?: boolean;
+};
 
 type Props = {
   mastery: Record<SkillId, number>;
@@ -30,33 +49,39 @@ type Props = {
   reveal?: boolean;
 };
 
+type SubjectProps = {
+  nodes: readonly SubjectSkillNode[];
+  mastery: Readonly<Record<string, number>>;
+  root: string;
+  blocked: readonly string[];
+  width: number;
+  onPress?: (id: string) => void;
+  reveal?: boolean;
+};
+
 const R = 24;
 
-/**
- * Grade 7 Math prerequisite graph. Nodes are mastery rings, edges are soft
- * curves, the root gap pulses. Taps go through invisible Pressables laid over
- * each node, which also carry the screen-reader labels.
- */
-export function SkillGraph({ mastery, root, blocked, width, onPress, reveal }: Props) {
-  const { c } = useTheme();
-  const L = useL();
+function BaseSkillGraph({ nodes, mastery, root, blocked, width, onPress, reveal }: BaseProps) {
+  const { c, isNight } = useTheme();
+  const byId = Object.fromEntries(nodes.map((n) => [n.id, n])) as Record<string, GraphNodeData>;
   // Rows need ~80 px each so a label never sits under the next row of rings.
-  const height = Math.round(Math.max(width * 1.02, 400));
-  const padX = R + 18;
-  const padTop = R + 10;
-  const padBottom = R + 26;
-  const pos = (id: SkillId) => ({
-    x: padX + SKILL_BY_ID[id].pos.x * (width - padX * 2),
-    y: padTop + SKILL_BY_ID[id].pos.y * (height - padTop - padBottom),
+  const height = Math.round(Math.max(width * (nodes.length <= 6 ? 0.88 : 1.02), nodes.length <= 6 ? 340 : 400));
+  const padX = R + 20;
+  const padTop = R + 12;
+  const padBottom = R + 28;
+  const pos = (id: string) => ({
+    x: padX + (byId[id]?.pos.x ?? 0.5) * (width - padX * 2),
+    y: padTop + (byId[id]?.pos.y ?? 0.5) * (height - padTop - padBottom),
   });
-  const path = new Set<SkillId>([root, ...blocked]);
+  const path = new Set<string>([root, ...blocked]);
   const circ = 2 * Math.PI * R;
 
   return (
     <View style={{ width, height }}>
       <Svg width={width} height={height}>
-        {SKILLS.flatMap((s) =>
+        {nodes.flatMap((s) =>
           s.prereqs.map((p) => {
+            if (!byId[p]) return null;
             const a = pos(p);
             const b = pos(s.id);
             const hot = path.has(p) && path.has(s.id);
@@ -81,14 +106,15 @@ export function SkillGraph({ mastery, root, blocked, width, onPress, reveal }: P
             );
           }),
         )}
-        {SKILLS.map((s, i) => {
+        {nodes.map((s, i) => {
           const { x, y } = pos(s.id);
-          const m = mastery[s.id];
+          const m = mastery[s.id] ?? 0.3;
           const isRoot = s.id === root;
           const color = isRoot ? c.accent : m >= 0.7 ? c.success : m >= 0.5 ? c.warning : c.accentFaded;
           return (
             <Node key={s.id} index={i} reveal={!!reveal}>
               {isRoot ? <Pulse x={x} y={y} color={c.accent} /> : null}
+              <Circle cx={x} cy={y + 2} r={R + 5} fill={c.shadow} opacity={isNight ? 0.28 : 0.08} />
               <Circle cx={x} cy={y} r={R + 5} fill={c.card} />
               <Circle cx={x} cy={y} r={R} stroke={c.chartIdle} strokeWidth={6} fill={c.card} />
               <Circle
@@ -120,13 +146,13 @@ export function SkillGraph({ mastery, root, blocked, width, onPress, reveal }: P
                 fill={isRoot ? c.accent : c.textSecondary}
                 textAnchor="middle"
               >
-                {L(SHORT[s.id])}
+                {s.shortLabel}
               </SvgText>
             </Node>
           );
         })}
       </Svg>
-      {SKILLS.map((s) => {
+      {nodes.map((s) => {
         const { x, y } = pos(s.id);
         return (
           <Pressable
@@ -137,12 +163,62 @@ export function SkillGraph({ mastery, root, blocked, width, onPress, reveal }: P
               onPress?.(s.id);
             }}
             accessibilityRole="button"
-            accessibilityLabel={`${L(SKILL_BY_ID[s.id].name)}, ${Math.round(mastery[s.id] * 100)}%${s.id === root ? ', root gap' : ''}`}
+            accessibilityLabel={`${s.label}, ${Math.round((mastery[s.id] ?? 0.3) * 100)}%${s.id === root ? ', root gap' : ''}`}
             style={[styles.hit, { left: x - R - 10, top: y - R - 8 }]}
           />
         );
       })}
     </View>
+  );
+}
+
+/**
+ * Grade 7 Math prerequisite graph. Nodes are mastery rings, edges are soft
+ * curves, the root gap pulses. Taps go through invisible Pressables laid over
+ * each node, which also carry the screen-reader labels.
+ */
+export function SkillGraph({ mastery, root, blocked, width, onPress, reveal }: Props) {
+  const L = useL();
+  const nodes: GraphNodeData[] = SKILLS.map((s) => ({
+    id: s.id,
+    label: L(SKILL_BY_ID[s.id].name),
+    shortLabel: L(SHORT[s.id]),
+    prereqs: s.prereqs,
+    pos: s.pos,
+  }));
+  return (
+    <BaseSkillGraph
+      nodes={nodes}
+      mastery={mastery}
+      root={root}
+      blocked={blocked}
+      width={width}
+      onPress={onPress ? (id) => onPress(id as SkillId) : undefined}
+      reveal={reveal}
+    />
+  );
+}
+
+/** Subject-wide prerequisite graph for English, Filipino, Science & Araling Panlipunan. */
+export function SubjectSkillGraph({ nodes, mastery, root, blocked, width, onPress, reveal }: SubjectProps) {
+  const L = useL();
+  const mapped: GraphNodeData[] = nodes.map((s) => ({
+    id: s.id,
+    label: L(s.name),
+    shortLabel: L(s.short),
+    prereqs: s.prereqs,
+    pos: s.pos,
+  }));
+  return (
+    <BaseSkillGraph
+      nodes={mapped}
+      mastery={mastery}
+      root={root}
+      blocked={blocked}
+      width={width}
+      onPress={onPress}
+      reveal={reveal}
+    />
   );
 }
 
