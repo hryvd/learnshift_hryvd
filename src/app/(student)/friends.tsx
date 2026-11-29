@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
+import { useCallback, useRef, useState, type ComponentRef } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   ArrowsClockwise,
@@ -83,6 +83,7 @@ export default function FriendsScreen() {
   const displayGrade = IS_PITCH ? 8 : (profile?.grade ?? null);
 
   const loading = useSocial((s) => s.loading);
+  const loadError = useSocial((s) => s.error);
   const myCode = useSocial((s) => s.myCode);
   const socialEnabled = useSocial((s) => s.socialEnabled);
   const chatEnabled = useSocial((s) => s.chatEnabled);
@@ -131,9 +132,12 @@ export default function FriendsScreen() {
     }
   }
 
-  useEffect(() => {
-    void loadSocial(true);
-  }, []);
+  // Reload every time Friends comes into view so a new request never waits on realtime.
+  useFocusEffect(
+    useCallback(() => {
+      void loadSocial(true);
+    }, []),
+  );
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -260,6 +264,12 @@ export default function FriendsScreen() {
           <>
             {!chatEnabled ? <Notice text={t.friends.chatPausedBanner} tone="success" /> : null}
             {actionErr ? <Notice text={actionErr} tone="danger" /> : null}
+            {loadError && !IS_PITCH ? (
+              <View style={styles.loadError}>
+                <Notice text={loadError} tone="danger" />
+                <PillButton label={t.common.retry} kind="secondary" onPress={onRefresh} disabled={refreshing} />
+              </View>
+            ) : null}
 
             {/* Kapuluan Friend Pass (Live QR + 6-letter code + Scan & Share) */}
             <Stagger index={0}>
@@ -823,6 +833,7 @@ export default function FriendsScreen() {
 }
 
 const styles = StyleSheet.create({
+  loadError: { gap: space.sm },
   root: { flex: 1 },
   flex: { flex: 1 },
   body: { padding: space.screen, gap: space.gap },

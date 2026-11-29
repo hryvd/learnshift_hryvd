@@ -284,6 +284,48 @@ try {
   ok(!reqClassErr && reqClassRes?.status === 'pending', 'student sends classmate friend request', reqClassErr);
   await friendC.c.rpc('respond_friend_request', { p_friendship_id: reqClassRes.id, p_accept: true });
 
+  console.log('Friend requests seen by both sides (two fresh accounts)');
+  const f1 = await user('student', 'Friend One');
+  all.push(f1);
+  const f2 = await user('student', 'Friend Two');
+  all.push(f2);
+  const overview = async (u) => (await u.c.rpc('get_social_overview')).data;
+  // Friend Two listens on realtime before Friend One sends, like the app does.
+  let f2Events = 0;
+  const f2Channel = f2.c
+    .channel(`friends-${run}`)
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, () => f2Events++);
+  await new Promise((resolve) => f2Channel.subscribe((st) => st === 'SUBSCRIBED' && resolve()));
+  await new Promise((r) => setTimeout(r, 1500));
+  const { data: f2Code } = await f2.c.rpc('my_friend_code', { regenerate: false });
+  const { data: r1, error: r1Err } = await f1.c.rpc('send_friend_request_by_code', { p_code: f2Code });
+  ok(!r1Err && r1?.status === 'pending', 'friend 1 sends a request with friend 2 code', r1Err);
+  const o2 = await overview(f2);
+  ok(o2?.incoming_requests?.some((r) => r.id === r1.id && r.user_id === f1.id), 'friend 2 sees friend 1 request as incoming', o2?.incoming_requests);
+  const o1 = await overview(f1);
+  ok(o1?.outgoing_requests?.some((r) => r.id === r1.id), 'friend 1 sees it as outgoing');
+  for (let i = 0; i < 40 && f2Events === 0; i++) await new Promise((r) => setTimeout(r, 250));
+  ok(f2Events > 0, 'friend 2 gets a realtime event for the new request');
+  const { data: dup } = await f1.c.rpc('send_friend_request_by_code', { p_code: f2Code });
+  ok(dup?.id === r1.id && dup?.status === 'pending', 'sending again does not create a duplicate request');
+  const { error: declErr } = await f2.c.rpc('respond_friend_request', { p_friendship_id: r1.id, p_accept: false });
+  ok(!declErr, 'friend 2 declines', declErr);
+  ok(((await overview(f2))?.incoming_requests ?? []).length === 0, 'declined request leaves friend 2 inbox');
+  const { data: r2, error: r2Err } = await f1.c.rpc('send_friend_request_by_code', { p_code: f2Code });
+  ok(!r2Err && r2?.status === 'pending', 'friend 1 can ask again after a decline', r2Err);
+  const { data: accept2, error: acc2Err } = await f2.c.rpc('respond_friend_request', { p_friendship_id: r2.id, p_accept: true });
+  ok(!acc2Err && accept2?.status === 'accepted', 'friend 2 accepts', acc2Err);
+  ok((await overview(f1))?.friends?.some((f) => f.id === f2.id), 'friend 1 lists friend 2 as a friend');
+  ok((await overview(f2))?.friends?.some((f) => f.id === f1.id), 'friend 2 lists friend 1 as a friend');
+  const { error: rmErr } = await f1.c.rpc('remove_friend', { p_friend_id: f2.id });
+  ok(!rmErr && !(await overview(f2))?.friends?.some((f) => f.id === f1.id), 'remove friend clears both lists', rmErr);
+  const { error: blkErr } = await f2.c.rpc('block_user', { p_target_id: f1.id });
+  ok(!blkErr, 'friend 2 blocks friend 1', blkErr);
+  const { error: blockedReqErr } = await f1.c.rpc('send_friend_request_by_code', { p_code: f2Code });
+  ok(!!blockedReqErr, 'blocked student cannot send a new request');
+  await f2.c.rpc('unblock_user', { p_target_id: f1.id });
+  f2.c.removeChannel(f2Channel);
+
   // Messaging + profanity + stranger + guardian privacy checks
   const dmId = accRes.conversation_id;
   const { data: msgOk, error: msgErr } = await student.c.rpc('send_message', {

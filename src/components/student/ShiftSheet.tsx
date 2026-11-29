@@ -1,34 +1,25 @@
-import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { router, type Href } from 'expo-router';
-import {
-  ChatsCircle,
-  Eye,
-  HouseLine,
-  Lightning,
-  MonitorPlay,
-  MoonStars,
-  Question,
-  Sparkle,
-  Timer,
-} from '@/components/ui/icons';
 
 import { FeatureTile } from '@/components/ui';
-import { useTheme } from '@/design/theme';
 import { space } from '@/design/tokens';
 import { useLive } from '@/hooks/useLive';
 import { useT } from '@/i18n/useT';
 
-/** Places low-contrast warm/spark icons on a soft tinted disc in Day mode so they stay crisp on white tiles. */
-function SparkBadge({ children }: { children: ReactNode }) {
-  const { c, isNight } = useTheme();
-  if (isNight) return <>{children}</>;
-  return <View style={[styles.sparkDisc, { backgroundColor: c.accentTint }]}>{children}</View>;
-}
+import {
+  BreakArt,
+  DeckArt,
+  FocusArt,
+  IslaArt,
+  MirrorArt,
+  MoonArt,
+  OverlayArt,
+  QuizFeedArt,
+  TutorArt,
+} from './ShiftArt';
 
 /** Tile grid rendered inside `ShiftMorph`. */
 export function ShiftSheetContent({ onClose }: { onClose: () => void }) {
-  const { c, isNight } = useTheme();
   const t = useT();
   const live = useLive();
 
@@ -46,7 +37,7 @@ export function ShiftSheetContent({ onClose }: { onClose: () => void }) {
           statusAccent
           style={styles.wide}
           onPress={() => go('/winddown')}
-          art={<MoonStars size={70} weight="fill" color={c.indigo} />}
+          art={<MoonArt />}
         />
       ) : (
         <>
@@ -56,7 +47,7 @@ export function ShiftSheetContent({ onClose }: { onClose: () => void }) {
             statusAccent
             style={styles.tile}
             onPress={() => go({ pathname: '/simulate', params: { app: 'tiktok', start: 'quiz' } })}
-            art={<Question size={68} weight="fill" color={c.tabLearn} />}
+            art={<QuizFeedArt />}
           />
           <FeatureTile
             title={t.shift.breakTitle}
@@ -64,11 +55,7 @@ export function ShiftSheetContent({ onClose }: { onClose: () => void }) {
             statusAccent
             style={styles.tile}
             onPress={() => go({ pathname: '/break/[id]', params: { id: live.root } })}
-            art={
-              <SparkBadge>
-                <Lightning size={isNight ? 70 : 34} weight="fill" color={isNight ? c.spark : c.sparkDeep} />
-              </SparkBadge>
-            }
+            art={<BreakArt />}
           />
         </>
       )}
@@ -78,32 +65,28 @@ export function ShiftSheetContent({ onClose }: { onClose: () => void }) {
         statusAccent
         style={styles.tile}
         onPress={() => go({ pathname: '/simulate', params: { app: 'tiktok' } })}
-        art={<MonitorPlay size={66} weight="fill" color={c.accent} />}
+        art={<OverlayArt />}
       />
       <FeatureTile
         title={t.shift.feedTitle}
         status={t.shift.feedSub}
         style={styles.tile}
         onPress={() => go('/feed')}
-        art={
-          <SparkBadge>
-            <Sparkle size={isNight ? 66 : 34} weight="fill" color={isNight ? c.spark : c.sparkDeep} />
-          </SparkBadge>
-        }
+        art={<DeckArt />}
       />
       <FeatureTile
         title={t.shift.tutorTitle}
         status={t.shift.tutorSub}
         style={styles.tile}
         onPress={() => go('/tutor')}
-        art={<ChatsCircle size={68} weight="fill" color={c.tabInsights} />}
+        art={<TutorArt />}
       />
       <FeatureTile
         title={t.shift.focusTitle}
         status={t.shift.focusSub}
         style={styles.tile}
         onPress={() => go('/focus')}
-        art={<Timer size={68} weight="fill" color={c.tabProfile} />}
+        art={<FocusArt />}
       />
       <FeatureTile
         title="Attention Mirror"
@@ -111,14 +94,14 @@ export function ShiftSheetContent({ onClose }: { onClose: () => void }) {
         statusAccent
         style={styles.wide}
         onPress={() => go('/mirror' as unknown as Href)}
-        art={<Eye size={66} weight="fill" color={c.accent} />}
+        art={<MirrorArt />}
       />
       <FeatureTile
         title={t.isla.title}
         status={t.isla.how}
         style={styles.wide}
         onPress={() => go('/isla')}
-        art={<HouseLine size={66} weight="fill" color={c.success} />}
+        art={<IslaArt />}
       />
     </View>
   );
@@ -128,13 +111,4 @@ const styles = StyleSheet.create({
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.gap },
   tile: { flexBasis: '47%', flexGrow: 1 },
   wide: { flexBasis: '100%' },
-  sparkDisc: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginRight: 10,
-    marginBottom: 10,
-  },
 });

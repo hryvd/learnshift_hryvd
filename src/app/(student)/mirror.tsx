@@ -11,7 +11,6 @@ import {
   Eye,
   ShieldCheck,
   Sparkle,
-  WarningCircle,
 } from '@/components/ui/icons';
 
 import {
@@ -132,8 +131,7 @@ export default function MirrorAppScreen() {
         : t.mirror.wpFallback;
 
   const tierText = status.tierAReady ? t.mirror.tierA : t.mirror.tierC;
-  const activePlatformInfo =
-    MIRROR_PLATFORMS.find((p) => p.platform === selectedPlatform) ?? MIRROR_PLATFORMS[0];
+  const activePlatformInfo = MIRROR_PLATFORMS.find((p) => p.platform === selectedPlatform) ?? MIRROR_PLATFORMS[0];
   const platformSeeds = getCatalogByPlatform(selectedPlatform);
   const visibleSeeds = expandedCatalog ? platformSeeds : platformSeeds.slice(0, 5);
 
@@ -178,9 +176,7 @@ export default function MirrorAppScreen() {
             lastShownMs: shownAt,
           },
         }));
-        setNotice(
-          t.mirror.dispatchedNotice(activePlatformInfo.label, result.video.titleOrTopic, result.badge),
-        );
+        setNotice(t.mirror.dispatchedNotice(activePlatformInfo.label, result.video.titleOrTopic, result.badge));
       } else {
         setNotice(t.mirror.dispatchedFallback(result.tier));
       }
@@ -211,10 +207,17 @@ export default function MirrorAppScreen() {
       ...s,
       mirrorTrigger: mode,
       mirrorTimerMin: minutes,
-      timerRemainingSec:
-        s.mirrorAutoEnabled && (mode === 'timer' || mode === 'both') ? minutes * 60 : null,
+      timerRemainingSec: s.mirrorAutoEnabled && (mode === 'timer' || mode === 'both') ? minutes * 60 : null,
     }));
   };
+
+  const setupDone = [
+    status.workProfileStatus === 'ACTIVE_AND_READY',
+    perms.access,
+    perms.scrollAccess,
+    perms.overlay,
+    status.batteryExempt,
+  ].filter(Boolean).length;
 
   return (
     <View style={[styles.root, { backgroundColor: c.bg, paddingTop: insets.top }]}>
@@ -261,10 +264,7 @@ export default function MirrorAppScreen() {
                 </Text>
               </View>
             </View>
-            <ProgressBar
-              progress={status.riskScore}
-              color={status.riskScore >= 0.75 ? c.danger : c.accent}
-            />
+            <ProgressBar progress={status.riskScore} color={status.riskScore >= 0.75 ? c.danger : c.accent} />
             {lastVideoTitle ? (
               <View style={[styles.lastShiftBox, { backgroundColor: c.inset }]}>
                 <BookOpen size={15} weight="fill" color={c.accent} />
@@ -279,6 +279,65 @@ export default function MirrorAppScreen() {
         {notice ? <Notice text={notice} tone="success" /> : null}
 
         <Stagger index={1}>
+          <Card style={styles.gap}>
+            <View style={styles.rowBetween}>
+              <Text variant="title">{t.mirror.setupTitle}</Text>
+              <Chip label={t.mirror.setupProgress(setupDone, 5)} kind={setupDone === 5 ? 'tinted' : 'accent'} />
+            </View>
+            <Text variant="subhead">{t.mirror.setupSub}</Text>
+            <ListGroup>
+              <ListRow
+                title={t.mirror.step1}
+                subtitle={t.mirror.step1Sub}
+                value={wpLabel}
+                icon={<StepIcon done={status.workProfileStatus === 'ACTIVE_AND_READY'} />}
+                onPress={() => {
+                  if (status.workProfileStatus === 'ACTIVE_AND_READY') {
+                    setNotice(t.mirror.wpAlreadyActive);
+                    return;
+                  }
+                  const started = provisionWorkProfile();
+                  if (!started) {
+                    setNotice(t.mirror.wpUnavailable);
+                  }
+                }}
+              />
+              <ListRow
+                title={t.mirror.step2}
+                subtitle={t.mirror.step2Sub}
+                value={perms.access ? t.common.on : t.acct.fix}
+                icon={<StepIcon done={perms.access} />}
+                onPress={() => void requestAccess()}
+              />
+              <ListRow
+                title={t.mirror.step3}
+                subtitle={t.mirror.step3Sub}
+                value={perms.scrollAccess ? t.common.on : t.acct.fix}
+                icon={<StepIcon done={perms.scrollAccess} />}
+                onPress={openScrollSettings}
+              />
+              <ListRow
+                title={t.mirror.step4}
+                subtitle={t.mirror.step4Sub}
+                value={perms.overlay ? t.common.on : t.acct.fix}
+                icon={<StepIcon done={perms.overlay} />}
+                onPress={openOverlaySettings}
+              />
+              <ListRow
+                title={t.mirror.step5}
+                subtitle={t.mirror.step5Sub}
+                value={status.batteryExempt ? t.common.on : t.acct.fix}
+                icon={<StepIcon done={status.batteryExempt} />}
+                onPress={() => {
+                  openBatterySettings();
+                  openOemAutostartSettings();
+                }}
+              />
+            </ListGroup>
+          </Card>
+        </Stagger>
+
+        <Stagger index={2}>
           <Card style={styles.gap}>
             <View style={styles.rowBetween}>
               <View style={styles.flex}>
@@ -309,6 +368,13 @@ export default function MirrorAppScreen() {
                   onChange={(mode) => handleTriggerChange(mode, status.mirrorTimerMin)}
                   compact
                 />
+                <Text variant="caption" color="textSecondary">
+                  {status.mirrorTrigger === 'smart'
+                    ? t.mirror.triggerSmartHelp
+                    : status.mirrorTrigger === 'timer'
+                      ? t.mirror.triggerTimerHelp
+                      : t.mirror.triggerBothHelp}
+                </Text>
                 {timerModeActive ? (
                   <View style={styles.timerPickerBlock}>
                     <Text variant="caption" color="textSecondary">
@@ -359,7 +425,7 @@ export default function MirrorAppScreen() {
           </Card>
         </Stagger>
 
-        <Stagger index={2}>
+        <Stagger index={3}>
           <Card style={styles.gap}>
             <Text variant="title">{t.mirror.seedTitle}</Text>
             <Text variant="subhead">{t.mirror.seedSub}</Text>
@@ -379,16 +445,9 @@ export default function MirrorAppScreen() {
                       setSelectedPlatform(p.platform);
                       setExpandedCatalog(false);
                     }}
-                    style={[
-                      styles.platformPill,
-                      { backgroundColor: active ? c.accent : c.inset },
-                    ]}
+                    style={[styles.platformPill, { backgroundColor: active ? c.accent : c.inset }]}
                   >
-                    <Text
-                      variant="caption"
-                      color={active ? c.onAccent : c.text}
-                      style={fontFor(700)}
-                    >
+                    <Text variant="caption" color={active ? c.onAccent : c.text} style={fontFor(700)}>
                       {p.label} · {count}
                     </Text>
                   </PressableScale>
@@ -431,9 +490,7 @@ export default function MirrorAppScreen() {
             {platformSeeds.length > 5 ? (
               <PressableScale
                 accessibilityRole="button"
-                accessibilityLabel={
-                  expandedCatalog ? t.mirror.showLess : t.mirror.showAll(platformSeeds.length)
-                }
+                accessibilityLabel={expandedCatalog ? t.mirror.showLess : t.mirror.showAll(platformSeeds.length)}
                 onPress={() => {
                   haptic.select();
                   setExpandedCatalog((v) => !v);
@@ -449,7 +506,7 @@ export default function MirrorAppScreen() {
           </Card>
         </Stagger>
 
-        <Stagger index={3}>
+        <Stagger index={4}>
           <Card style={styles.gap}>
             <Text variant="title">{t.mirror.testTitle}</Text>
             <Text variant="subhead">{t.mirror.testSub}</Text>
@@ -507,73 +564,6 @@ export default function MirrorAppScreen() {
             </View>
           </Card>
         </Stagger>
-
-        <Stagger index={4}>
-          <Card style={styles.gap}>
-            <Text variant="title">{t.mirror.setupTitle}</Text>
-            <ListGroup>
-              <ListRow
-                title={t.mirror.step1}
-                value={wpLabel}
-                icon={
-                  <ShieldCheck
-                    size={20}
-                    weight="fill"
-                    color={status.workProfileStatus === 'ACTIVE_AND_READY' ? c.success : c.accent}
-                  />
-                }
-                onPress={() => {
-                  if (status.workProfileStatus === 'ACTIVE_AND_READY') {
-                    setNotice(t.mirror.wpAlreadyActive);
-                    return;
-                  }
-                  const started = provisionWorkProfile();
-                  if (!started) {
-                    setNotice(t.mirror.wpUnavailable);
-                  }
-                }}
-              />
-              <ListRow
-                title={t.mirror.step2}
-                value={perms.access ? t.common.on : t.acct.fix}
-                icon={
-                  <ShieldCheck
-                    size={20}
-                    weight="fill"
-                    color={perms.access ? c.success : c.accent}
-                  />
-                }
-                onPress={() => void requestAccess()}
-              />
-              <ListRow
-                title={t.mirror.step3}
-                value={perms.scrollAccess ? t.common.on : t.acct.fix}
-                icon={<ShieldCheck size={20} color={perms.scrollAccess ? c.success : c.accent} />}
-                onPress={openScrollSettings}
-              />
-              <ListRow
-                title={t.mirror.step4}
-                value={perms.overlay ? t.common.on : t.acct.fix}
-                icon={<ShieldCheck size={20} color={perms.overlay ? c.success : c.accent} />}
-                onPress={openOverlaySettings}
-              />
-              <ListRow
-                title={t.mirror.step5}
-                value={status.batteryExempt ? t.common.on : t.acct.fix}
-                icon={
-                  <WarningCircle
-                    size={20}
-                    color={status.batteryExempt ? c.success : c.warning}
-                  />
-                }
-                onPress={() => {
-                  openBatterySettings();
-                  openOemAutostartSettings();
-                }}
-              />
-            </ListGroup>
-          </Card>
-        </Stagger>
       </ScrollView>
 
       <Modal visible={deckVisible} animationType="slide" onRequestClose={() => setDeckVisible(false)}>
@@ -606,13 +596,7 @@ export default function MirrorAppScreen() {
             {(['SENSORY_DECAY', 'ANTI_FEED', 'DEJA_VU_LOOP'] as StrategyMode[]).map((m) => (
               <Chip
                 key={m}
-                label={
-                  m === 'SENSORY_DECAY'
-                    ? 'Sensory Decay'
-                    : m === 'ANTI_FEED'
-                      ? 'Anti-Feed'
-                      : 'Deja Vu Loop'
-                }
+                label={m === 'SENSORY_DECAY' ? 'Sensory Decay' : m === 'ANTI_FEED' ? 'Anti-Feed' : 'Deja Vu Loop'}
                 kind={deckMode === m ? 'accent' : 'outline'}
                 onPress={() => {
                   setDeckMode(m);
@@ -636,19 +620,9 @@ export default function MirrorAppScreen() {
 
           <View style={styles.deckFoot}>
             {cardIdx + 1 < deckCards.length ? (
-              <PillButton
-                label={t.mirror.nextCard}
-                block
-                size="lg"
-                onPress={() => setCardIdx((n) => n + 1)}
-              />
+              <PillButton label={t.mirror.nextCard} block size="lg" onPress={() => setCardIdx((n) => n + 1)} />
             ) : (
-              <PillButton
-                label={t.mirror.restExit}
-                block
-                size="lg"
-                onPress={() => setDeckVisible(false)}
-              />
+              <PillButton label={t.mirror.restExit} block size="lg" onPress={() => setDeckVisible(false)} />
             )}
           </View>
         </View>
@@ -769,4 +743,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 8,
   },
   deckFoot: { paddingTop: 12 },
+});
+
+/** Setup row marker: a green check once done, an empty accent ring while it still needs doing. */
+function StepIcon({ done }: { done: boolean }) {
+  const { c } = useTheme();
+  if (done) return <ShieldCheck size={20} weight="fill" color={c.success} />;
+  return <View style={[stepStyles.ring, { borderColor: c.accent }]} />;
+}
+
+const stepStyles = StyleSheet.create({
+  ring: { width: 18, height: 18, borderRadius: 9, borderWidth: 2 },
 });

@@ -27,7 +27,7 @@ export function Diagram({ spec, width = 280, onDark, accessibilityLabel }: Props
   const line = onDark ? 'rgba(255,255,255,0.35)' : c.textTertiary;
   const h = heightFor(spec, width);
   return (
-    <View accessible={!!accessibilityLabel} accessibilityRole="image" accessibilityLabel={accessibilityLabel}>
+    <View accessible={!!accessibilityLabel || undefined} accessibilityRole="image" accessibilityLabel={accessibilityLabel}>
       <Svg width={width} height={h}>
         {draw(spec, width, h, { c, ink, soft, line })}
       </Svg>
