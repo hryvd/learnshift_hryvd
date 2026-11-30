@@ -23,29 +23,48 @@ export const sheetTransition = isAndroid
   : ({ presentation: 'modal' } as const);
 
 /**
- * Tab switch: a 220 ms strong ease-out crossfade with a 6 px drift. The stock
- * 'shift' (150 ms, 50 px, both screens fully visible mid-way) read as rough.
- * Tabs change 100+ times a day, so this stays short and quiet.
+ * Tab switch: a clean 200 ms fade where the outgoing screen reaches 0 opacity
+ * before the incoming screen starts appearing, preventing double-exposure ghosting.
  */
 type Progress = Animated.AnimatedInterpolation<number>;
 
-export function makeTabTransition(bg: string) {
+export function makeTabTransition(bg: string, reduced = false) {
+  if (reduced) {
+    return {
+      transitionSpec: {
+        animation: 'timing' as const,
+        config: { duration: 0 },
+      },
+      sceneStyleInterpolator: ({ current }: { current: { progress: Progress } }) => ({
+        sceneStyle: {
+          backgroundColor: bg,
+          opacity: current.progress.interpolate({
+            inputRange: [-0.01, 0, 0.01],
+            outputRange: [0, 1, 0],
+            extrapolate: 'clamp',
+          }),
+        },
+      }),
+    };
+  }
   return {
     transitionSpec: {
       animation: 'timing' as const,
-      config: { duration: 220, easing: Easing.bezier(0.23, 1, 0.32, 1) },
+      config: { duration: 200, easing: Easing.bezier(0.23, 1, 0.32, 1) },
     },
     sceneStyleInterpolator: ({ current }: { current: { progress: Progress } }) => ({
       sceneStyle: {
         backgroundColor: bg,
-        // Keep opacity above zero so the host container never peeks through as a flash mid-crossfade.
-        opacity: current.progress.interpolate({ inputRange: [-1, 0, 1], outputRange: [0.35, 1, 0.35] }),
-        transform: [
-          { translateX: current.progress.interpolate({ inputRange: [-1, 0, 1], outputRange: [-6, 0, 6] }) },
-        ],
+        // Outgoing screen is fully gone by 0.45; incoming fades in only from 0.45 → 0.
+        opacity: current.progress.interpolate({
+          inputRange: [-1, -0.45, 0, 0.45, 1],
+          outputRange: [0, 0, 1, 0, 0],
+          extrapolate: 'clamp',
+        }),
       },
     }),
   };
 }
 
 export const tabTransition = makeTabTransition('transparent');
+export const tabTransitionReduced = makeTabTransition('transparent', true);

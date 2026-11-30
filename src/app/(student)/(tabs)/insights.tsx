@@ -12,8 +12,10 @@ import { gapEngine } from '@/services/ai/gapEngine';
 import { flushStudent, pullStudent } from '@/services/backend/sync';
 import { reportNow } from '@/services/monitor';
 import { useDevice } from '@/services/monitor/bridge';
+import { timing } from '@/design/motion';
 import { useTheme } from '@/design/theme';
 import { space } from '@/design/tokens';
+import { useScreenReady } from '@/hooks/useScreenReady';
 import { useWeek, weeklyGrade, heatmapDate, learnHeatmap, masteryGain } from '@/hooks/useWeek';
 import { formatDuration, useT, useL } from '@/i18n/useT';
 import { todayKey, useAppStore } from '@/store/useAppStore';
@@ -34,6 +36,7 @@ export default function Insights() {
   const { c } = useTheme();
   const t = useT();
   const L = useL();
+  const insightsReady = useScreenReady(timing.tabTransition);
   const week = useWeek();
   const breaksToday = useAppStore((s) => (s.breaksDay === todayKey() ? s.breaksToday : 0));
   const mastery = useAppStore((s) => s.mastery);
@@ -163,6 +166,7 @@ export default function Insights() {
             labels={labels}
             highlight={todayIdx}
             highlightLabel={formatDuration(week.days[todayIdx].minutes)}
+            active={insightsReady}
             accessibilityLabel={`${t.insights.screenTime}: ${week.days.map((d, k) => `${labels[k]} ${formatDuration(d.minutes)}`).join(', ')}`}
           />
         </Card>
@@ -174,6 +178,7 @@ export default function Insights() {
           value={week.lateMinutes}
           unit="m"
           caption={t.insights.thisWeek}
+          active={insightsReady}
           icon={<Moon size={16} weight="fill" color={c.indigo} />}
           style={styles.flex}
         />
@@ -185,6 +190,7 @@ export default function Insights() {
               ? `${breaksToday} ${t.common.today.toLowerCase()} · ${t.insights.thisWeek}`
               : t.insights.taken
           }
+          active={insightsReady}
           icon={<Lightning size={16} weight="fill" color={c.accent} />}
           style={styles.flex}
         />
@@ -195,6 +201,7 @@ export default function Insights() {
           value={`+${Math.round(masteryUp * 100)}`}
           unit="%"
           caption={t.insights.fractionsUp(L(SHORT[focus]))}
+          active={insightsReady}
           icon={<Sparkle size={16} weight="fill" color={c.success} />}
           style={styles.flex}
           onPress={() => router.push({ pathname: '/skill/[id]', params: { id: focus } })}
@@ -204,6 +211,7 @@ export default function Insights() {
           value={feedMin}
           unit="m"
           caption={t.insights.underCap}
+          active={insightsReady}
           icon={<Timer size={16} weight="fill" color={c.tabInsights} />}
           style={styles.flex}
         />
@@ -211,7 +219,13 @@ export default function Insights() {
 
       <Stagger index={i++}>
         <Card style={styles.report}>
-          <Ring progress={score} size={104} stroke={9} accessibilityLabel={`${t.insights.report}: ${grade}`}>
+          <Ring
+            progress={score}
+            size={104}
+            stroke={9}
+            active={insightsReady}
+            accessibilityLabel={`${t.insights.report}: ${grade}`}
+          >
             <Text variant="statNumber">{grade}</Text>
           </Ring>
           <View style={styles.flexGap}>

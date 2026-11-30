@@ -1,6 +1,6 @@
-import { createContext, useContext, useEffect, useRef, type ComponentRef, type ReactNode, type RefObject } from 'react';
+import { useEffect, useRef, type ComponentRef, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, Text as RNText, View, type StyleProp, type ViewStyle } from 'react-native';
-import { BlurTargetView, BlurView } from 'expo-blur';
+import { BlurView } from 'expo-blur';
 import Animated, {
   interpolate,
   useAnimatedStyle,
@@ -39,11 +39,11 @@ export function useFloatingBar(): { bottom: number; inset: number } {
 }
 
 /**
- * Glass on every platform, each with its best native tool:
+ * Glass on every platform, tuned for 60 fps transitions:
  * - `liquid`: iOS 26+, Apple's Liquid Glass (expo-glass-effect).
- * - `blur`: older iOS and web, live system-material blur.
- * - `android`: live RenderNode blur (Android 12+) of the content wrapped in
- *   `BarBlurTarget`; Android 11 and below get the tinted frost layer only.
+ * - `blur`: older iOS and web, native system-material blur.
+ * - `android`: static frosted tint (no per-frame RenderNode blur pass, so tab
+ *   fades and scrolls stay smooth on mid-range Android GPUs).
  */
 type GlassModule = typeof import('expo-glass-effect');
 
@@ -75,27 +75,15 @@ function liquidGlassAvailable(): boolean {
 const GLASS: 'liquid' | 'blur' | 'android' =
   Platform.OS === 'android' ? 'android' : Platform.OS === 'ios' && GlassView && liquidGlassAvailable() ? 'liquid' : 'blur';
 
-/** Ref to the content behind the bar, so Android's blur knows what to blur. */
-const BlurTargetContext = createContext<RefObject<ComponentRef<typeof View> | null> | null>(null);
-
-/** Wraps a screen that shows a floating bar. Put the content in `BarBlurTarget` and the bar beside it. */
+/** Wraps a screen that shows a floating bar. Kept as a layout host for cross-platform parity. */
 export function BarBlurHost({ children }: { children: ReactNode }) {
-  const ref = useRef<ComponentRef<typeof View> | null>(null);
-  return <BlurTargetContext.Provider value={ref}>{children}</BlurTargetContext.Provider>;
+  return <>{children}</>;
 }
 
-/** The content the bar floats over. Must be a sibling of the bar, not its parent. */
+/** The content the bar floats over. Uses an opaque theme canvas so transitions never flash. */
 export function BarBlurTarget({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
-  const ref = useContext(BlurTargetContext);
   const { c } = useTheme();
-  // An opaque canvas, so the blur never samples empty (black) pixels.
-  const fill = [styles.fill, { backgroundColor: c.bg }, style];
-  if (Platform.OS !== 'android' || !ref) return <View style={fill}>{children}</View>;
-  return (
-    <BlurTargetView ref={ref} style={fill}>
-      {children}
-    </BlurTargetView>
-  );
+  return <View style={[styles.fill, { backgroundColor: c.bg }, style]}>{children}</View>;
 }
 
 /**
@@ -136,7 +124,6 @@ export function FloatingBarShell({
 }) {
   const { isNight } = useTheme();
   const { bottom } = useFloatingBar();
-  const target = useContext(BlurTargetContext);
   const t = isNight ? TONE.night : TONE.day;
 
   let surface: ReactNode;
@@ -148,33 +135,23 @@ export function FloatingBarShell({
         colorScheme={isNight ? 'dark' : 'light'}
       />
     );
+  } else if (GLASS === 'android') {
+    // Plain frosted surface on Android: avoids per-frame full-screen blur passes.
+    surface = (
+      <View style={styles.clip} pointerEvents="none">
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: t.frost }]} />
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: t.wash }]} />
+        <View style={[StyleSheet.absoluteFill, styles.round, { boxShadow: t.wrap }]} />
+      </View>
+    );
   } else {
-    const blur =
-      GLASS === 'android' ? (
-        target && !inline ? (
-          <BlurView
-            blurTarget={target}
-            blurMethod="dimezisBlurViewSdk31Plus"
-            intensity={BLUR}
-            tint={isNight ? 'systemUltraThinMaterialDark' : 'default'}
-            style={StyleSheet.absoluteFill}
-          />
-        ) : (
-          <View style={[StyleSheet.absoluteFill, { backgroundColor: t.frost }]} />
-        )
-      ) : (
+    surface = (
+      <View style={styles.clip} pointerEvents="none">
         <BlurView
           intensity={BLUR}
           tint={isNight ? 'systemChromeMaterialDark' : 'systemChromeMaterialLight'}
           style={StyleSheet.absoluteFill}
         />
-      );
-    surface = (
-      <View style={styles.clip} pointerEvents="none">
-        {/* Opaque frost under the live blur: if the blur hasn't sampled yet (or
-            can't), the bar shows frosted glass, never black. */}
-        {GLASS === 'android' ? <View style={[StyleSheet.absoluteFill, { backgroundColor: t.frost }]} /> : null}
-        {blur}
         {/* Brand-tinted wash keeps icons readable over busy content. */}
         <View style={[StyleSheet.absoluteFill, { backgroundColor: t.wash }]} />
         {/* Edge-only optical glass refraction perimeter without milky inner haze. */}
@@ -294,11 +271,12 @@ export function CenterPlusButton({
   openLabel?: string;
 }) {
   const { c } = useTheme();
+  const reduced = useReducedMotion();
   const btnRef = useRef<ComponentRef<typeof View> | null>(null);
   const r = useSharedValue(open ? 1 : 0);
   useEffect(() => {
-    r.set(withSpring(open ? 1 : 0, spring.ui));
-  }, [open, r]);
+    r.set(reduced ? (open ? 1 : 0) : withSpring(open ? 1 : 0, spring.ui));
+  }, [open, reduced, r]);
   const plusStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${r.get() * 45}deg` }, { scale: 1 + r.get() * 0.06 }],
   }));

@@ -30,10 +30,12 @@ import {
 } from '@/components/ui';
 import { SUBJECTS } from '@/data/localQuestions';
 import { haptic } from '@/design/haptics';
+import { timing } from '@/design/motion';
 import { useTheme } from '@/design/theme';
 import { radius, space } from '@/design/tokens';
 import { fontFor } from '@/design/typography';
 import { useLive } from '@/hooks/useLive';
+import { useScreenReady } from '@/hooks/useScreenReady';
 import { splitDuration } from '@/hooks/useWeek';
 import { formatDuration, useT } from '@/i18n/useT';
 import { IS_PITCH } from '@/lib/config';
@@ -43,6 +45,7 @@ import { platform, reportNow } from '@/services/monitor';
 import { useDevice } from '@/services/monitor/bridge';
 import { todayKey, useAppStore } from '@/store/useAppStore';
 import { useAuth } from '@/store/useAuth';
+import { useSession } from '@/store/useSession';
 
 /** Pull-to-refresh: fresh on-device minutes, a usage report, then the latest server state. */
 async function refreshHome() {
@@ -75,6 +78,8 @@ export default function Home() {
   const fil = lang === 'fil';
   const dev = useDevice((s) => s.status);
   const live = useLive();
+  const splashActive = useSession((s) => s.splashActive);
+  const homeReady = useScreenReady(timing.tabTransition, splashActive);
   const protectedApps = platform === 'android' && dev.access && dev.overlay && dev.running && !paused;
 
   const cardW = Math.min(width, 560) - space.screen * 2;
@@ -156,11 +161,12 @@ export default function Home() {
             <TickGauge
               progress={summary.leisureProgress}
               width={gaugeW}
+              active={homeReady}
               color={summary.tooMuchLeisure ? c.accent : live.risk.level === 'winddown' ? c.indigo : c.accent}
               accessibilityLabel={`${entText} entertainment screen time today`}
             >
               <View style={styles.heroNum}>
-                <AnimatedNumber value={summary.num} variant="display" fromZero={false} />
+                <AnimatedNumber value={summary.num} variant="display" fromZero active={homeReady} />
                 <Text variant="displayUnit" style={styles.unit}>
                   {summary.unit}
                 </Text>

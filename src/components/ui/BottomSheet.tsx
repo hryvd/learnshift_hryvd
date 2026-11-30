@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { scheduleOnRN } from 'react-native-worklets';
 
-import { spring } from '@/design/motion';
+import { ease, spring, useReducedMotion } from '@/design/motion';
 import { useTheme } from '@/design/theme';
 import { radius, space } from '@/design/tokens';
 
@@ -28,6 +28,7 @@ type Props = {
 export function BottomSheet({ visible, onClose, children, surface, style, accessibilityLabel, maxWidth = 560 }: Props) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
+  const reduced = useReducedMotion();
   const { height: winH } = useWindowDimensions();
   const [mounted, setMounted] = useState(visible);
   const progress = useSharedValue(0);
@@ -40,15 +41,21 @@ export function BottomSheet({ visible, onClose, children, surface, style, access
     if (!mounted) return;
     if (visible) {
       drag.set(0);
-      progress.set(withSpring(1, spring.smooth));
-    } else {
       progress.set(
-        withSpring(0, { ...spring.snappy, overshootClamping: true }, (finished) => {
-          if (finished) scheduleOnRN(setMounted, false);
-        }),
+        reduced ? withTiming(1, { duration: 150, easing: ease.out }) : withSpring(1, spring.smooth),
+      );
+    } else {
+      const done = (finished?: boolean) => {
+        'worklet';
+        if (finished) scheduleOnRN(setMounted, false);
+      };
+      progress.set(
+        reduced
+          ? withTiming(0, { duration: 130, easing: ease.out }, done)
+          : withSpring(0, { ...spring.snappy, overshootClamping: true }, done),
       );
     }
-  }, [visible, mounted, progress, drag]);
+  }, [visible, mounted, reduced, progress, drag]);
 
   const pan = usePanGesture({
     activeOffsetY: [-8, 8],

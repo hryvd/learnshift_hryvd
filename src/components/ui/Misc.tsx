@@ -47,10 +47,15 @@ export function Coin({ size = 18 }: { size?: number }) {
 /** Coin pill. The counter rolls when the value changes; it pops when coins land. */
 export function CoinCounter({ value, style }: { value: number; style?: StyleProp<ViewStyle> }) {
   const { c } = useTheme();
+  const reduced = useReducedMotion();
   const pop = useSharedValue(1);
   useEffect(() => {
+    if (reduced) {
+      pop.set(1);
+      return;
+    }
     pop.set(withSequence(withSpring(1.12, spring.snappy), withSpring(1, spring.bouncy)));
-  }, [value, pop]);
+  }, [value, reduced, pop]);
   const s = useAnimatedStyle(() => ({ transform: [{ scale: pop.get() }] }));
   return (
     <Animated.View

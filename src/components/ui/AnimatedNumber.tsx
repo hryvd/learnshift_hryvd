@@ -1,8 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
-import { spring, useReducedMotion } from '@/design/motion';
+import { ease, timing, useReducedMotion } from '@/design/motion';
 import { variants, type Variant } from '@/design/typography';
 
 import { Text, type TextProps } from './Text';
@@ -14,14 +14,19 @@ type Props = {
   variant?: Variant;
   color?: TextProps['color'];
   style?: StyleProp<ViewStyle>;
-  /** Roll from 0 on mount. Default true. */
+  /** Roll from 0 on mount / re-activation. Default true. */
   fromZero?: boolean;
+  /** When false, holds at 0 (when fromZero) until the screen transition finishes. Default true. */
+  active?: boolean;
+  /** Duration of the initial roll from 0 in ms. Default 900 ms. */
+  duration?: number;
   accessibilityLabel?: string;
 };
 
 /**
- * Digit-wheel number. Each digit is a clipped column of 0–9 that springs to
- * its value; non-digits (":", "h", ",") render as static glyphs.
+ * Digit-wheel number. Each digit is a clipped column of 0–9 that scrolls
+ * smoothly with strong ease-out (strictly zero rebound or overshoot).
+ * Non-digits (":", "h", ",") render as static glyphs.
  */
 export function AnimatedNumber({
   value,
@@ -29,6 +34,8 @@ export function AnimatedNumber({
   color,
   style,
   fromZero = true,
+  active = true,
+  duration = timing.counterRoll,
   accessibilityLabel,
 }: Props) {
   const text = String(value);
@@ -45,7 +52,18 @@ export function AnimatedNumber({
         // Key by position from the right so units/tens keep their wheel.
         const key = `${chars.length - i}`;
         if (ch >= '0' && ch <= '9') {
-          return <Digit key={key} digit={Number(ch)} variant={variant} color={color} line={line} fromZero={fromZero} />;
+          return (
+            <Digit
+              key={key}
+              digit={Number(ch)}
+              variant={variant}
+              color={color}
+              line={line}
+              fromZero={fromZero}
+              active={active}
+              duration={duration}
+            />
+          );
         }
         return (
           <Text key={key + ch} variant={variant} color={color} importantForAccessibility="no">
@@ -63,19 +81,43 @@ function Digit({
   color,
   line,
   fromZero,
+  active,
+  duration,
 }: {
   digit: number;
   variant: Variant;
   color: TextProps['color'];
   line: number;
   fromZero: boolean;
+  active: boolean;
+  duration: number;
 }) {
   const reduced = useReducedMotion();
   const pos = useSharedValue(fromZero && !reduced ? 0 : digit);
+  const hasRolled = useRef(!fromZero || reduced);
 
   useEffect(() => {
-    pos.set(reduced ? digit : withSpring(digit, spring.smooth));
-  }, [digit, reduced, pos]);
+    if (reduced) {
+      pos.set(digit);
+      hasRolled.current = true;
+      return;
+    }
+    if (!active) {
+      if (fromZero) {
+        pos.set(0);
+        hasRolled.current = false;
+      }
+      return;
+    }
+    if (!hasRolled.current && fromZero) {
+      pos.set(0);
+      pos.set(withTiming(digit, { duration, easing: ease.outStrong }));
+      hasRolled.current = true;
+      return;
+    }
+    // Live update while already active: only changed digits roll smoothly.
+    pos.set(withTiming(digit, { duration: timing.digitTick, easing: ease.outStrong }));
+  }, [digit, active, fromZero, duration, reduced, pos]);
 
   const column = useAnimatedStyle(() => ({ transform: [{ translateY: -pos.get() * line }] }));
 

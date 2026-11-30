@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { AppState, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Pressable, StyleSheet, type AppStateStatus } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
 import Animated, {
-  Easing,
+  cancelAnimation,
   useAnimatedStyle,
   useSharedValue,
   withDelay,
@@ -11,15 +11,18 @@ import Animated, {
 
 import { Paty } from '@/components/mascot/Paty';
 import { Text } from '@/components/ui';
-import { useReducedMotion } from '@/design/motion';
+import { ease, useReducedMotion } from '@/design/motion';
+import { useSession } from '@/store/useSession';
 
 const SPLASH_BG = '#FDF1E2';
 const BRAND_INK = '#C2410C'; // accent: 4.65:1 on the splash cream
 const SUB_INK = '#575C63'; // 6.05:1
+/** Matches `expo-splash-screen` imageWidth (150) in app.json for a seamless handover. */
+const PATY_SIZE = 150;
 
 /**
  * Timing comes from Paty's wave: frames swap every 300 ms, so one full wave
- * is 600 ms. A cold launch holds for two waves (1200 ms) before exiting.
+ * is 600 ms. Two full waves (1200 ms) + 400 ms lift-away = ~1.6 s total.
  */
 const HOLD_MS = 1200;
 const HOLD_REDUCED_MS = 350;
@@ -28,37 +31,79 @@ const CEILING_MS = 4500;
 /** Native splash is hidden on first layout; this is the backstop. */
 const NATIVE_HIDE_MS = 300;
 
-/** Once greeted, remounts (and warm resumes) skip the greeting entirely. */
-let greeted = false;
-
 function hideNative() {
   SplashScreen.hideAsync().catch(() => {});
 }
 
 /**
- * Seamless mascot launch transition bridging the native #FDF1E2 splash screen
- * (centered Paty with no circle clipping) directly into the live app screen.
- * Cold launch only.
+ * Seamless mascot launch intro bridging the native #FDF1E2 splash screen
+ * directly into the live app. Renders from the very first frame (before fonts
+ * or persisted data finish loading), replays whenever the app is reopened from
+ * its icon (background -> active), and can be skipped with a tap.
  */
-export function SplashTransition({ ready }: { ready: boolean }) {
+export function SplashTransition({
+  ready,
+  fontsReady = true,
+}: {
+  ready: boolean;
+  fontsReady?: boolean;
+}) {
   const reduced = useReducedMotion();
-  const [done, setDone] = useState(() => greeted);
+  const [runId, setRunId] = useState(0);
+  const [done, setDone] = useState(false);
+  const [exitingUI, setExitingUI] = useState(false);
   const [minElapsed, setMinElapsed] = useState(false);
   const [timedOut, setTimedOut] = useState(false);
   const hidNative = useRef(false);
   const exiting = useRef(false);
   const exitTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const appStateRef = useRef<AppStateStatus>((AppState.currentState as AppStateStatus | null) ?? 'active');
 
   const mascotScale = useSharedValue(1);
   const mascotY = useSharedValue(0);
   const bgOpacity = useSharedValue(1);
   const wordOpacity = useSharedValue(reduced ? 1 : 0);
 
+  // Sync splash visibility to session store so Home holds its counter roll until Paty exits.
+  useEffect(() => {
+    useSession.getState().setSplashActive(!done && !exitingUI);
+    return () => {
+      useSession.getState().setSplashActive(false);
+    };
+  }, [done, exitingUI]);
+
+  // Replay the waving Paty intro every time the app is reopened from its icon (background -> active).
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => {
+      const prev = appStateRef.current;
+      appStateRef.current = next;
+      if (prev === 'background' && next === 'active') {
+        if (exitTimer.current) {
+          clearTimeout(exitTimer.current);
+          exitTimer.current = null;
+        }
+        cancelAnimation(mascotScale);
+        cancelAnimation(mascotY);
+        cancelAnimation(bgOpacity);
+        cancelAnimation(wordOpacity);
+        mascotScale.set(1);
+        mascotY.set(0);
+        bgOpacity.set(1);
+        wordOpacity.set(reduced ? 1 : 0);
+        exiting.current = false;
+        setExitingUI(false);
+        setMinElapsed(false);
+        setTimedOut(false);
+        setDone(false);
+        setRunId((n) => n + 1);
+      }
+    });
+    return () => sub.remove();
+  }, [reduced, mascotScale, mascotY, bgOpacity, wordOpacity]);
+
+  // Hold timers + native splash hide backstop per run.
   useEffect(() => {
     if (done) return;
-    if (!reduced) {
-      wordOpacity.set(withDelay(90, withTiming(1, { duration: 240, easing: Easing.out(Easing.cubic) })));
-    }
     const minId = setTimeout(() => setMinElapsed(true), reduced ? HOLD_REDUCED_MS : HOLD_MS);
     const ceilingId = setTimeout(() => setTimedOut(true), CEILING_MS);
     const nativeId = setTimeout(hideNative, NATIVE_HIDE_MS);
@@ -67,31 +112,17 @@ export function SplashTransition({ ready }: { ready: boolean }) {
       clearTimeout(ceilingId);
       clearTimeout(nativeId);
     };
-    // Runs once per cold launch; `done` only flips to true afterwards.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [reduced, wordOpacity]);
+  }, [runId, done, reduced]);
 
-  // Backgrounded mid-greeting: on return, finish at once instead of
-  // resuming a half-played exit.
+  // Fade the LearnShift wordmark in once fonts are ready (Paty renders on frame 0 without fonts).
   useEffect(() => {
-    if (done) return;
-    let wentAway = false;
-    const sub = AppState.addEventListener('change', (state) => {
-      if (state !== 'active') {
-        wentAway = true;
-        return;
-      }
-      if (!wentAway) return;
-      greeted = true;
-      hideNative();
-      setDone(true);
-    });
-    return () => sub.remove();
-  }, [done]);
-
-  useEffect(() => {
-    if (done) greeted = true;
-  }, [done]);
+    if (done || !fontsReady) return;
+    if (reduced) {
+      wordOpacity.set(1);
+      return;
+    }
+    wordOpacity.set(withDelay(90, withTiming(1, { duration: 240, easing: ease.outStrong })));
+  }, [runId, done, fontsReady, reduced, wordOpacity]);
 
   useEffect(
     () => () => {
@@ -100,22 +131,35 @@ export function SplashTransition({ ready }: { ready: boolean }) {
     [],
   );
 
+  const startExit = useCallback(
+    (fast = false) => {
+      if (exiting.current) return;
+      exiting.current = true;
+      setExitingUI(true);
+      if (reduced || fast) {
+        bgOpacity.set(withTiming(0, { duration: 150, easing: ease.out }));
+        exitTimer.current = setTimeout(() => setDone(true), 160);
+        return;
+      }
+      mascotY.set(withTiming(-36, { duration: 360, easing: ease.inOut }));
+      mascotScale.set(withTiming(0.9, { duration: 360, easing: ease.inOut }));
+      wordOpacity.set(withTiming(0, { duration: 180, easing: ease.out }));
+      bgOpacity.set(withDelay(80, withTiming(0, { duration: 320, easing: ease.outStrong })));
+      exitTimer.current = setTimeout(() => setDone(true), 420);
+    },
+    [reduced, bgOpacity, mascotScale, mascotY, wordOpacity],
+  );
+
   useEffect(() => {
     if (done || exiting.current) return;
     if (!timedOut && (!ready || !minElapsed)) return;
-    exiting.current = true;
-    if (reduced) {
-      bgOpacity.set(withTiming(0, { duration: 150 }));
-      exitTimer.current = setTimeout(() => setDone(true), 160);
-      return;
-    }
-    mascotY.set(withTiming(-36, { duration: 360, easing: Easing.inOut(Easing.cubic) }));
-    mascotScale.set(withTiming(0.9, { duration: 360, easing: Easing.inOut(Easing.cubic) }));
-    wordOpacity.set(withTiming(0, { duration: 180 }));
-    bgOpacity.set(withDelay(80, withTiming(0, { duration: 320, easing: Easing.out(Easing.cubic) })));
-    // Not cleared when deps change: once the exit starts it must finish.
-    exitTimer.current = setTimeout(() => setDone(true), 420);
-  }, [ready, minElapsed, timedOut, done, reduced, bgOpacity, mascotScale, mascotY, wordOpacity]);
+    startExit(false);
+  }, [ready, minElapsed, timedOut, done, startExit]);
+
+  const handleSkip = () => {
+    if (!ready) return;
+    startExit(true);
+  };
 
   const rootStyle = useAnimatedStyle(() => ({ opacity: bgOpacity.get() }));
   const patyStyle = useAnimatedStyle(() => ({
@@ -127,7 +171,7 @@ export function SplashTransition({ ready }: { ready: boolean }) {
 
   return (
     <Animated.View
-      pointerEvents="none"
+      pointerEvents={exitingUI ? 'none' : 'auto'}
       onLayout={() => {
         if (hidNative.current) return;
         hidNative.current = true;
@@ -135,19 +179,26 @@ export function SplashTransition({ ready }: { ready: boolean }) {
       }}
       style={[styles.overlay, rootStyle]}
     >
-      <View style={styles.center}>
+      <Pressable
+        style={styles.center}
+        onPress={handleSkip}
+        accessibilityRole="button"
+        accessibilityLabel="Skip intro"
+      >
         <Animated.View style={patyStyle}>
-          <Paty expression="waving" size={142} alive />
+          <Paty expression="waving" size={PATY_SIZE} alive interactive={false} />
         </Animated.View>
-        <Animated.View style={[styles.brand, labelStyle]}>
-          <Text variant="largeTitle" color={BRAND_INK} align="center">
-            LearnShift
-          </Text>
-          <Text variant="subhead" color={SUB_INK} align="center">
-            Scrolling better minutes
-          </Text>
-        </Animated.View>
-      </View>
+        {fontsReady ? (
+          <Animated.View style={[styles.brand, labelStyle]} pointerEvents="none">
+            <Text variant="largeTitle" color={BRAND_INK} align="center">
+              LearnShift
+            </Text>
+            <Text variant="subhead" color={SUB_INK} align="center">
+              Scrolling better minutes
+            </Text>
+          </Animated.View>
+        ) : null}
+      </Pressable>
     </Animated.View>
   );
 }
@@ -173,7 +224,7 @@ const styles = StyleSheet.create({
   brand: {
     position: 'absolute',
     top: '50%',
-    marginTop: 82,
+    marginTop: 86,
     gap: 4,
     alignItems: 'center',
   },

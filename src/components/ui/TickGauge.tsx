@@ -1,9 +1,9 @@
 import { useEffect, useMemo, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedProps, useSharedValue, withSpring, type SharedValue } from 'react-native-reanimated';
+import Animated, { useAnimatedProps, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated';
 import Svg, { Circle, Line } from 'react-native-svg';
 
-import { spring, useReducedMotion } from '@/design/motion';
+import { ease, timing, useReducedMotion } from '@/design/motion';
 import { useTheme } from '@/design/theme';
 
 const AnimatedLine = Animated.createAnimatedComponent(Line);
@@ -17,6 +17,10 @@ type Props = {
   /** Degrees of arc, centered on the top. */
   sweep?: number;
   color?: string;
+  /** When false, holds at the idle placeholder shape until the screen transition finishes. Default true. */
+  active?: boolean;
+  /** Duration of the draw-on animation in ms. Default 900 ms (in step with AnimatedNumber). */
+  duration?: number;
   children?: ReactNode;
   accessibilityLabel?: string;
 };
@@ -25,9 +29,20 @@ const deg = Math.PI / 180;
 
 /**
  * Arc of short ticks that fill with the accent, with a marker dot at "now".
- * Ticks draw on with a slow spring; the marker settles with a tiny overshoot.
+ * Draws smoothly with strong ease-out and zero overshoot, moving in step with
+ * the rolling time counter.
  */
-export function TickGauge({ progress, width, ticks = 44, sweep = 220, color, children, accessibilityLabel }: Props) {
+export function TickGauge({
+  progress,
+  width,
+  ticks = 44,
+  sweep = 220,
+  color,
+  active = true,
+  duration = timing.counterRoll,
+  children,
+  accessibilityLabel,
+}: Props) {
   const { c } = useTheme();
   const reduced = useReducedMotion();
   const accent = color ?? c.accent;
@@ -41,8 +56,17 @@ export function TickGauge({ progress, width, ticks = 44, sweep = 220, color, chi
 
   const p = useSharedValue(reduced ? progress : 0);
   useEffect(() => {
-    p.set(reduced ? progress : withSpring(Math.max(0, Math.min(1, progress)), spring.draw));
-  }, [progress, reduced, p]);
+    const target = Math.max(0, Math.min(1, progress));
+    if (reduced) {
+      p.set(target);
+      return;
+    }
+    if (!active) {
+      p.set(0);
+      return;
+    }
+    p.set(withTiming(target, { duration, easing: ease.outStrong }));
+  }, [progress, active, duration, reduced, p]);
 
   const lines = useMemo(
     () =>

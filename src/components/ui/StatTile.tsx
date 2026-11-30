@@ -11,12 +11,13 @@ type Props = {
   unit?: string;
   caption?: string;
   icon?: ReactNode;
+  active?: boolean;
   onPress?: () => void;
   style?: StyleProp<ViewStyle>;
 };
 
 /** Small white tile: icon + label, big number, one gray line. */
-export function StatTile({ label, value, unit, caption, icon, onPress, style }: Props) {
+export function StatTile({ label, value, unit, caption, icon, active = true, onPress, style }: Props) {
   return (
     <Card style={[styles.tile, style]} onPress={onPress} accessibilityLabel={`${label} ${value}${unit ?? ''}`}>
       <View style={styles.head}>
@@ -26,7 +27,7 @@ export function StatTile({ label, value, unit, caption, icon, onPress, style }: 
         </Text>
       </View>
       <View style={styles.valueRow}>
-        <AnimatedNumber value={value} variant="statNumber" />
+        <AnimatedNumber value={value} variant="statNumber" active={active} />
         {unit ? (
           <Text variant="headline" style={styles.unit}>
             {unit}

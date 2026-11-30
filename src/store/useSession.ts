@@ -15,6 +15,8 @@ type Session = {
   lastCardAt: number | null;
   /** Transient student toast message (e.g., daily reward cap). */
   toast: string | null;
+  /** True while the waving Paty launch intro covers the app. */
+  splashActive: boolean;
   setSimMinutes: (n: number) => void;
   setShiftOpen: (v: boolean) => void;
   setFocusUntil: (t: number | null) => void;
@@ -22,6 +24,7 @@ type Session = {
   setLockRequestId: (id: string | null) => void;
   setLastCardAt: (t: number | null) => void;
   showToast: (msg: string | null) => void;
+  setSplashActive: (active: boolean) => void;
 };
 
 export const useSession = create<Session>()((set) => ({
@@ -32,6 +35,7 @@ export const useSession = create<Session>()((set) => ({
   lockRequestId: null,
   lastCardAt: null,
   toast: null,
+  splashActive: true,
   setSimMinutes: (simMinutes) => set({ simMinutes }),
   setShiftOpen: (shiftOpen) => set({ shiftOpen }),
   setFocusUntil: (focusUntil) => set({ focusUntil }),
@@ -39,4 +43,5 @@ export const useSession = create<Session>()((set) => ({
   setLockRequestId: (lockRequestId) => set({ lockRequestId }),
   setLastCardAt: (lastCardAt) => set({ lastCardAt }),
   showToast: (toast) => set({ toast }),
+  setSplashActive: (splashActive) => set({ splashActive }),
 }));

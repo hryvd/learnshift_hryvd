@@ -14,6 +14,7 @@ import Animated, {
   interpolateColor,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
   withSpring,
   withTiming,
   type SharedValue,
@@ -25,7 +26,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { Text } from '@/components/ui';
 import type { WindowRect } from '@/components/ui/FloatingBar';
 import { haptic } from '@/design/haptics';
-import { ease, spring, useReducedMotion } from '@/design/motion';
+import { ease, spring, timing, useReducedMotion } from '@/design/motion';
 import { useTheme } from '@/design/theme';
 import { radius, space } from '@/design/tokens';
 import { FONT_MAIN } from '@/design/typography';
@@ -36,16 +37,22 @@ import { ShiftSheetContent } from './ShiftSheet';
 const BTN = 58;
 const MAX_W = 560;
 const CLOSE = 36;
+/** Header starts fading in once the 400 ms card expansion is ~90% complete. */
+const HEADER_DELAY_MS = 320;
+/** Widgets start staggering in right after the header begins appearing. */
+const WIDGETS_DELAY_MS = 350;
+/** Content fades out completely before the card shrinks on close. */
+const CONTENT_EXIT_MS = 110;
 
 /**
  * The center '+' becomes the Shift card as ONE object, in three layers:
  *  1. Shape: a plain rounded rect whose frame, radius and color travel from the
- *     button circle to the card. It has no children, so nothing is ever stretched.
- *  2. Content: header + tiles at their final position; fades/rises in late and
- *     out early, never scaled non-uniformly.
+ *     button circle to the card (~400 ms, no bounce). Shadow appears only once
+ *     the card is fully open to avoid per-frame shadow rasterization.
+ *  2. Content: header fades in once the card is ~90% open, followed by widgets
+ *     staggering 30 ms apart. On close, widgets and header leave first, then
+ *     the card shrinks back into '+'.
  *  3. Glyph: the '+' itself flies to the close button and turns into '×'.
- * Open is unhurried (~520 ms, no visible bounce); close is quicker (~380 ms).
- * Springs keep velocity, so tapping mid-animation reverses smoothly.
  */
 export function ShiftMorph({
   visible,
@@ -66,16 +73,16 @@ export function ShiftMorph({
   // At night the card uses the lifted card tone (not the page bg) plus an edge glow,
   // so its growth stays visible against the dark screen.
   const surface = isNight ? c.card : c.bg;
-  const openSpring = isNight ? spring.morphOpenNight : spring.morphOpen;
-  const closeSpring = isNight ? spring.morphCloseNight : spring.morphClose;
   const colorEnd = isNight ? 0.85 : 0.65;
-  const contentIn: [number, number] = isNight ? [0.22, 0.97] : [0.3, 0.95];
   const t = useT();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
   const { width: winW, height: winH } = useWindowDimensions();
 
   const [mounted, setMounted] = useState(visible);
+  /** True only after the card has finished opening; gates the expensive boxShadow. */
+  const [settled, setSettled] = useState(false);
+  const [prevVisible, setPrevVisible] = useState(visible);
   const visibleRef = useRef(visible);
   useEffect(() => {
     visibleRef.current = visible;
@@ -84,12 +91,18 @@ export function ShiftMorph({
   const drag = useSharedValue(0);
   /** Whole-overlay opacity: used to hand off to a new page without the shrink. */
   const fade = useSharedValue(1);
+  /** Header opacity/rise progress, sequenced after the card opens and before it closes. */
+  const headerProgress = useSharedValue(0);
   const navigatingRef = useRef(false);
   const cardH = useSharedValue(Math.min(Math.round(winH * 0.78), 680));
   const rowY = useSharedValue(23);
   const rowH = useSharedValue(CLOSE);
 
   if (visible && !mounted) setMounted(true);
+  if (visible !== prevVisible) {
+    setPrevVisible(visible);
+    if (settled) setSettled(false);
+  }
 
   useEffect(() => {
     onPresenceChange?.(mounted);
@@ -99,6 +112,10 @@ export function ShiftMorph({
     if (!visibleRef.current) setMounted(false);
   };
 
+  const markSettled = () => {
+    if (visibleRef.current) setSettled(true);
+  };
+
   useEffect(() => {
     if (!mounted) return;
     if (visible) {
@@ -106,30 +123,60 @@ export function ShiftMorph({
       fade.set(1);
       drag.set(0);
       haptic.light();
-      progress.set(reduced ? withTiming(1, { duration: 180, easing: ease.out }) : withSpring(1, openSpring));
+      if (reduced) {
+        progress.set(
+          withTiming(1, { duration: 160, easing: ease.out }, (finished) => {
+            'worklet';
+            if (finished) scheduleOnRN(markSettled);
+          }),
+        );
+        headerProgress.set(withTiming(1, { duration: 160, easing: ease.out }));
+      } else {
+        // 1. Card expands first (~400 ms, no bounce).
+        progress.set(
+          withTiming(1, { duration: timing.sheetOpen, easing: ease.drawer }, (finished) => {
+            'worklet';
+            if (finished) scheduleOnRN(markSettled);
+          }),
+        );
+        // 2. Title fades in once card is ~90% open.
+        headerProgress.set(
+          withDelay(HEADER_DELAY_MS, withTiming(1, { duration: timing.contentFade, easing: ease.outStrong })),
+        );
+      }
     } else {
       const done = (finished?: boolean) => {
         'worklet';
         if (finished) scheduleOnRN(finishUnmount);
       };
       if (navigatingRef.current) {
-        // A tile opened a page: the page slides in over the tabs, so just fade
-        // the card away underneath it. Running the 680 ms shrink at the same
-        // time made two motions fight.
+        // A tile opened a page: fade the card away cleanly underneath the push transition.
         fade.set(
-          withTiming(0, { duration: 200, easing: ease.outStrong }, (finished) => {
+          withTiming(0, { duration: 180, easing: ease.outStrong }, (finished) => {
+            'worklet';
             if (!finished) return;
             progress.set(0);
+            headerProgress.set(0);
             scheduleOnRN(finishUnmount);
           }),
         );
         return;
       }
-      progress.set(
-        reduced ? withTiming(0, { duration: 160, easing: ease.out }, done) : withSpring(0, closeSpring, done),
-      );
+      if (reduced) {
+        headerProgress.set(withTiming(0, { duration: 140, easing: ease.out }));
+        progress.set(withTiming(0, { duration: 140, easing: ease.out }, done));
+      } else {
+        // Reverse order on close: header + widgets fade out first, then the card shrinks.
+        headerProgress.set(withTiming(0, { duration: CONTENT_EXIT_MS, easing: ease.out }));
+        progress.set(
+          withDelay(
+            CONTENT_EXIT_MS,
+            withTiming(0, { duration: timing.sheetClose, easing: ease.drawer }, done),
+          ),
+        );
+      }
     }
-  }, [visible, mounted, reduced, progress, drag, fade, openSpring, closeSpring]);
+  }, [visible, mounted, reduced, progress, headerProgress, drag, fade]);
 
   // Android hardware Back closes the open card.
   useEffect(() => {
@@ -209,20 +256,16 @@ export function ShiftMorph({
     };
   });
 
-  const opening = visible;
-  // 2. Content: late in on open, early out on close; uniform scale only.
-  const contentStyle = useAnimatedStyle(() => {
-    const p = progress.get();
-    // Open: content arrives late. Close: it leaves first, before the shape shrinks.
-    const cp = opening
-      ? interpolate(p, contentIn, [0, 1], Extrapolation.CLAMP)
-      : interpolate(p, contentIn, [0, 1], Extrapolation.CLAMP);
+  // 2. Content container follows drag; header & tiles handle their own sequenced fades.
+  const contentDragStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: drag.get() }],
+  }));
+
+  const headerStyle = useAnimatedStyle(() => {
+    const hp = headerProgress.get();
     return {
-      opacity: reduced ? p : cp,
-      transform: [
-        { translateY: drag.get() + (reduced ? 0 : (1 - cp) * 10) },
-        { scale: reduced ? 1 : 0.97 + 0.03 * cp },
-      ],
+      opacity: hp,
+      transform: [{ translateY: reduced ? 0 : (1 - hp) * 8 }],
     };
   });
 
@@ -266,7 +309,11 @@ export function ShiftMorph({
 
       <Animated.View
         pointerEvents="none"
-        style={[styles.shape, isNight && styles.shapeNight, shapeStyle]}
+        style={[
+          styles.shape,
+          settled && (isNight ? styles.shapeShadowNight : styles.shapeShadow),
+          shapeStyle,
+        ]}
       />
 
       <Animated.View
@@ -282,11 +329,11 @@ export function ShiftMorph({
             maxHeight: Math.round(winH * 0.85),
             paddingBottom: Math.max(insets.bottom, 20),
           },
-          contentStyle,
+          contentDragStyle,
         ]}
       >
         <GestureDetector gesture={pan}>
-          <View style={styles.header}>
+          <Animated.View style={[styles.header, headerStyle]}>
             <View style={[styles.grabber, { backgroundColor: c.textTertiary }]} />
             <View
               style={styles.headerRow}
@@ -313,11 +360,16 @@ export function ShiftMorph({
                 ]}
               />
             </View>
-          </View>
+          </Animated.View>
         </GestureDetector>
 
         <ScrollView showsVerticalScrollIndicator={false} bounces={false} contentContainerStyle={styles.scrollContent}>
-          <ShiftSheetContent onClose={navigateClose} />
+          <ShiftSheetContent
+            onClose={navigateClose}
+            visible={visible}
+            openDelayMs={WIDGETS_DELAY_MS}
+            exitMs={CONTENT_EXIT_MS}
+          />
         </ScrollView>
       </Animated.View>
 
@@ -338,9 +390,11 @@ const styles = StyleSheet.create({
   shape: {
     position: 'absolute',
     ...(Platform.OS === 'ios' ? ({ borderCurve: 'continuous' } as const) : null),
+  },
+  shapeShadow: {
     boxShadow: '0 -6px 28px rgba(0,0,0,0.16)',
   },
-  shapeNight: {
+  shapeShadowNight: {
     boxShadow: '0 -6px 28px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08), inset 0 0 0 0.5px rgba(255,255,255,0.06)',
   },
   content: {

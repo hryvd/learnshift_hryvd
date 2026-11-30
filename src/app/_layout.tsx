@@ -66,15 +66,16 @@ function App() {
     if (authReady) reportSessionStart();
   }, [authReady]);
 
-  if ((!loaded && !error) || !hydrated) return null;
+  const fontsReady = loaded || !!error;
+  const appReady = fontsReady && hydrated && authReady;
 
   return (
     <GestureHandlerRootView style={styles.root}>
-      <SessionEffects />
+      {hydrated ? <SessionEffects /> : null}
       <ThemeProvider>
-        <RouteTracker />
-        <ErrorBoundary>{authReady ? <Shell /> : null}</ErrorBoundary>
-        <SplashTransition ready={authReady} />
+        {appReady ? <RouteTracker /> : null}
+        <ErrorBoundary>{appReady ? <Shell /> : null}</ErrorBoundary>
+        <SplashTransition ready={appReady} fontsReady={fontsReady} />
       </ThemeProvider>
     </GestureHandlerRootView>
   );
@@ -199,6 +200,7 @@ function LangFade({ children }: { children: React.ReactNode }) {
  */
 function ThemeCrossfade() {
   const { c, mode } = useTheme();
+  const reduced = useReducedMotion();
   const [from, setFrom] = useState<string | null>(null);
   const prev = useRef({ mode, bg: c.bg });
   const o = useSharedValue(0);
@@ -210,10 +212,10 @@ function ThemeCrossfade() {
     o.set(
       withSequence(
         withTiming(1, { duration: 1 }),
-        withTiming(0, { duration: timing.themeCrossfade, easing: ease.inOut }),
+        withTiming(0, { duration: reduced ? 150 : timing.themeCrossfade, easing: ease.inOut }),
       ),
     );
-  }, [mode, c.bg, o]);
+  }, [mode, c.bg, reduced, o]);
 
   const s = useAnimatedStyle(() => ({ opacity: o.get() }));
   if (!from) return null;
