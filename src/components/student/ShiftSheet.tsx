@@ -1,15 +1,72 @@
-import { StyleSheet, View } from 'react-native';
+import { useEffect, type ReactNode } from 'react';
+import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 import { router } from 'expo-router';
 
 import { FeatureTile } from '@/components/ui';
+import { ease, timing, useReducedMotion } from '@/design/motion';
 import { space } from '@/design/tokens';
 import { useLive } from '@/hooks/useLive';
 import { useT } from '@/i18n/useT';
 
 import { BreakArt, DeckArt, FocusArt, IslaArt, MoonArt, TutorArt } from './ShiftArt';
 
+/** One staggered widget tile: fades in after the card finishes opening, exits first on close. */
+function ShiftTileMotion({
+  index,
+  visible,
+  openDelayMs,
+  exitMs,
+  style,
+  children,
+}: {
+  index: number;
+  visible: boolean;
+  openDelayMs: number;
+  exitMs: number;
+  style: StyleProp<ViewStyle>;
+  children: ReactNode;
+}) {
+  const reduced = useReducedMotion();
+  const p = useSharedValue(0);
+
+  useEffect(() => {
+    if (visible) {
+      if (reduced) {
+        p.set(withTiming(1, { duration: 150, easing: ease.out }));
+      } else {
+        p.set(
+          withDelay(
+            openDelayMs + index * timing.widgetStagger,
+            withTiming(1, { duration: timing.contentFade, easing: ease.outStrong }),
+          ),
+        );
+      }
+    } else {
+      p.set(withTiming(0, { duration: reduced ? 120 : exitMs, easing: ease.out }));
+    }
+  }, [visible, index, openDelayMs, exitMs, reduced, p]);
+
+  const anim = useAnimatedStyle(() => ({
+    opacity: p.get(),
+    transform: [{ translateY: reduced ? 0 : (1 - p.get()) * 8 }],
+  }));
+
+  return <Animated.View style={[style, anim]}>{children}</Animated.View>;
+}
+
 /** Tile grid rendered inside `ShiftMorph`. */
-export function ShiftSheetContent({ onClose }: { onClose: () => void }) {
+export function ShiftSheetContent({
+  onClose,
+  visible = true,
+  openDelayMs = 350,
+  exitMs = 110,
+}: {
+  onClose: () => void;
+  visible?: boolean;
+  openDelayMs?: number;
+  exitMs?: number;
+}) {
   const t = useT();
   const live = useLive();
 
@@ -18,55 +75,63 @@ export function ShiftSheetContent({ onClose }: { onClose: () => void }) {
     router.push(href);
   };
 
+  let idx = 0;
+
   return (
     <View style={styles.grid}>
       {live.risk.lateNight ? (
-        <FeatureTile
-          title={t.shift.windTitle}
-          status={t.shift.windSub}
-          statusAccent
-          style={styles.wide}
-          onPress={() => go('/winddown')}
-          art={<MoonArt />}
-        />
+        <ShiftTileMotion index={idx++} visible={visible} openDelayMs={openDelayMs} exitMs={exitMs} style={styles.wide}>
+          <FeatureTile
+            title={t.shift.windTitle}
+            status={t.shift.windSub}
+            statusAccent
+            onPress={() => go('/winddown')}
+            art={<MoonArt />}
+          />
+        </ShiftTileMotion>
       ) : (
-        <FeatureTile
-          title={t.shift.breakTitle}
-          status={t.shift.breakSub}
-          statusAccent
-          style={styles.wide}
-          onPress={() => go({ pathname: '/break/[id]', params: { id: live.root } })}
-          art={<BreakArt />}
-        />
+        <ShiftTileMotion index={idx++} visible={visible} openDelayMs={openDelayMs} exitMs={exitMs} style={styles.wide}>
+          <FeatureTile
+            title={t.shift.breakTitle}
+            status={t.shift.breakSub}
+            statusAccent
+            onPress={() => go({ pathname: '/break/[id]', params: { id: live.root } })}
+            art={<BreakArt />}
+          />
+        </ShiftTileMotion>
       )}
-      <FeatureTile
-        title={t.shift.feedTitle}
-        status={t.shift.feedSub}
-        style={styles.tile}
-        onPress={() => go('/feed')}
-        art={<DeckArt />}
-      />
-      <FeatureTile
-        title={t.shift.tutorTitle}
-        status={t.shift.tutorSub}
-        style={styles.tile}
-        onPress={() => go('/tutor')}
-        art={<TutorArt />}
-      />
-      <FeatureTile
-        title={t.shift.focusTitle}
-        status={t.shift.focusSub}
-        style={styles.tile}
-        onPress={() => go('/focus')}
-        art={<FocusArt />}
-      />
-      <FeatureTile
-        title={t.isla.title}
-        status={t.isla.how}
-        style={styles.tile}
-        onPress={() => go('/isla')}
-        art={<IslaArt />}
-      />
+      <ShiftTileMotion index={idx++} visible={visible} openDelayMs={openDelayMs} exitMs={exitMs} style={styles.tile}>
+        <FeatureTile
+          title={t.shift.feedTitle}
+          status={t.shift.feedSub}
+          onPress={() => go('/feed')}
+          art={<DeckArt />}
+        />
+      </ShiftTileMotion>
+      <ShiftTileMotion index={idx++} visible={visible} openDelayMs={openDelayMs} exitMs={exitMs} style={styles.tile}>
+        <FeatureTile
+          title={t.shift.tutorTitle}
+          status={t.shift.tutorSub}
+          onPress={() => go('/tutor')}
+          art={<TutorArt />}
+        />
+      </ShiftTileMotion>
+      <ShiftTileMotion index={idx++} visible={visible} openDelayMs={openDelayMs} exitMs={exitMs} style={styles.tile}>
+        <FeatureTile
+          title={t.shift.focusTitle}
+          status={t.shift.focusSub}
+          onPress={() => go('/focus')}
+          art={<FocusArt />}
+        />
+      </ShiftTileMotion>
+      <ShiftTileMotion index={idx++} visible={visible} openDelayMs={openDelayMs} exitMs={exitMs} style={styles.tile}>
+        <FeatureTile
+          title={t.isla.title}
+          status={t.isla.how}
+          onPress={() => go('/isla')}
+          art={<IslaArt />}
+        />
+      </ShiftTileMotion>
     </View>
   );
 }

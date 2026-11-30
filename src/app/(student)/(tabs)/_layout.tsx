@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated';
 import { router, useSegments } from 'expo-router';
@@ -27,15 +27,23 @@ export default function TabsLayout() {
   const setOpen = useSession((s) => s.setShiftOpen);
   const [origin, setOrigin] = useState<WindowRect | null>(null);
   const [morphMounted, setMorphMounted] = useState(false);
+  // Pre-mount the other three tabs in the background right after Home appears,
+  // so the first visit to Learn/Insights/Profile never builds screens during a fade.
+  const [warmTabs, setWarmTabs] = useState(false);
   const reduced = useReducedMotion();
   const shiftProgress = useSharedValue(0);
+
+  useEffect(() => {
+    const id = setTimeout(() => setWarmTabs(true), 450);
+    return () => clearTimeout(id);
+  }, []);
+
   const recede = useAnimatedStyle(() => {
     const p = Math.min(1, Math.max(0, shiftProgress.get()));
-    if (reduced || p === 0) return { transform: [] as { scale: number }[], borderRadius: 0 };
+    if (reduced || p === 0) return { transform: [] as { scale: number }[] };
+    // Pure GPU transform (no borderRadius/overflow clipping) to avoid per-frame redraws.
     return {
       transform: [{ translateY: p * 6 }, { scale: 1 - p * 0.03 }],
-      borderRadius: p * 28,
-      overflow: 'hidden' as const,
     };
   });
 
@@ -52,7 +60,13 @@ export default function TabsLayout() {
           {/* The screen recedes slightly behind the open Shift card (iOS sheet depth). */}
           <Animated.View style={[styles.root, { backgroundColor: c.bg }, recede]}>
             <Tabs
-              screenOptions={{ headerShown: false, sceneStyle: { backgroundColor: c.bg }, ...makeTabTransition(c.bg) }}
+              detachInactiveScreens={false}
+              screenOptions={{
+                headerShown: false,
+                lazy: !warmTabs,
+                sceneStyle: { backgroundColor: c.bg },
+                ...makeTabTransition(c.bg, reduced),
+              }}
               tabBar={() => null}
             >
               <Tabs.Screen name="home" />

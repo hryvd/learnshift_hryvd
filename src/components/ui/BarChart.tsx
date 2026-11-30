@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 import { StyleSheet, View } from 'react-native';
-import Animated, { useAnimatedStyle, useSharedValue, withDelay, withSpring } from 'react-native-reanimated';
+import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
 
-import { spring, timing, useReducedMotion } from '@/design/motion';
+import { ease, timing, useReducedMotion } from '@/design/motion';
 import { useTheme } from '@/design/theme';
 
 import { Text } from './Text';
@@ -16,11 +16,22 @@ type Props = {
   /** Optional small label above the highlighted bar, e.g. "2h 41m". */
   highlightLabel?: string;
   max?: number;
+  /** When false, holds at resting placeholder capsules until the screen transition finishes. Default true. */
+  active?: boolean;
   accessibilityLabel?: string;
 };
 
-/** Capsule bar chart: gray bars, today in accent. Bars grow in with a spring. */
-export function BarChart({ values, labels, highlight, height = 120, highlightLabel, max, accessibilityLabel }: Props) {
+/** Capsule bar chart: gray bars, today in accent. Bars grow cleanly without bounce. */
+export function BarChart({
+  values,
+  labels,
+  highlight,
+  height = 120,
+  highlightLabel,
+  max,
+  active = true,
+  accessibilityLabel,
+}: Props) {
   const { c } = useTheme();
   const top = max ?? Math.max(1, ...values);
   return (
@@ -33,7 +44,13 @@ export function BarChart({ values, labels, highlight, height = 120, highlightLab
                 {highlightLabel}
               </Text>
             ) : null}
-            <Bar index={i} ratio={v / top} height={height} color={i === highlight ? c.accent : c.chartIdle} />
+            <Bar
+              index={i}
+              ratio={v / top}
+              height={height}
+              color={i === highlight ? c.accent : c.chartIdle}
+              active={active}
+            />
           </View>
         ))}
       </View>
@@ -54,13 +71,38 @@ export function BarChart({ values, labels, highlight, height = 120, highlightLab
   );
 }
 
-function Bar({ index, ratio, height, color }: { index: number; ratio: number; height: number; color: string }) {
+function Bar({
+  index,
+  ratio,
+  height,
+  color,
+  active,
+}: {
+  index: number;
+  ratio: number;
+  height: number;
+  color: string;
+  active: boolean;
+}) {
   const reduced = useReducedMotion();
   const target = Math.max(10, ratio * height);
   const h = useSharedValue(reduced ? target : 10);
   useEffect(() => {
-    h.set(reduced ? target : withDelay(index * timing.stagger, withSpring(target, spring.smooth)));
-  }, [target, index, reduced, h]);
+    if (reduced) {
+      h.set(target);
+      return;
+    }
+    if (!active) {
+      h.set(10);
+      return;
+    }
+    h.set(
+      withDelay(
+        index * timing.stagger,
+        withTiming(target, { duration: timing.chartDraw, easing: ease.outStrong }),
+      ),
+    );
+  }, [target, index, active, reduced, h]);
   const style = useAnimatedStyle(() => ({ height: h.get() }));
   return <Animated.View style={[styles.bar, { backgroundColor: color }, style]} />;
 }

@@ -8,28 +8,28 @@ import {
   type WithSpringConfig,
 } from 'react-native-reanimated';
 
-/** Spring presets. Nothing in the app animates linearly. */
+/** Spring presets. UI chrome uses critically damped / clamped springs (no bounce); only playful mascot/reward pops use `bouncy`. */
 export const spring = {
-  snappy: { damping: 18, stiffness: 260, mass: 1, reduceMotion: ReduceMotion.System },
-  smooth: { damping: 22, stiffness: 180, mass: 1, reduceMotion: ReduceMotion.System },
+  snappy: { damping: 24, stiffness: 300, mass: 1, overshootClamping: true, reduceMotion: ReduceMotion.System },
+  smooth: { damping: 28, stiffness: 200, mass: 1, overshootClamping: true, reduceMotion: ReduceMotion.System },
   bouncy: { damping: 12, stiffness: 200, mass: 1, reduceMotion: ReduceMotion.System },
-  /** Gauges and rings: a slower settle (~700 ms) with no visible overshoot. */
-  draw: { damping: 20, stiffness: 120, mass: 1, reduceMotion: ReduceMotion.System },
-  /** Switch knob and track: crisp ~200 ms settle, barely any overshoot. */
-  toggle: { damping: 20, stiffness: 320, mass: 0.85, reduceMotion: ReduceMotion.System },
-  /** Rows a switch reveals or hides: ~250 ms, no bounce. */
-  reveal: { damping: 24, stiffness: 260, mass: 0.9, reduceMotion: ReduceMotion.System },
-  /** Critically damped UI settle (~280 ms): release, thumbs, toggles. Never wobbles. */
-  ui: { duration: 280, dampingRatio: 1, reduceMotion: ReduceMotion.System },
-  /** Press release back to rest (~300 ms, no overshoot). */
-  release: { duration: 300, dampingRatio: 1, reduceMotion: ReduceMotion.System },
-  /** + button → Shift card. Unhurried, near-critical (Apple-style, no visible bounce). 5% quicker than the 680 ms original. */
-  morphOpen: { duration: 646, dampingRatio: 0.92, reduceMotion: ReduceMotion.System },
-  /** Card → + button. Same unhurried pace as open (owner's call), no overshoot. */
-  morphClose: { duration: 680, dampingRatio: 1, reduceMotion: ReduceMotion.System },
-  /** Night: a touch slower, since a dark shape on a dark screen reads as faster. */
-  morphOpenNight: { duration: 779, dampingRatio: 0.94, reduceMotion: ReduceMotion.System },
-  morphCloseNight: { duration: 820, dampingRatio: 1, reduceMotion: ReduceMotion.System },
+  /** Gauges and rings: calm settle with zero overshoot. */
+  draw: { damping: 26, stiffness: 140, mass: 1, overshootClamping: true, reduceMotion: ReduceMotion.System },
+  /** Switch knob and track: crisp ~200 ms settle, no overshoot. */
+  toggle: { duration: 200, dampingRatio: 1, reduceMotion: ReduceMotion.System },
+  /** Rows a switch reveals or hides: ~240 ms, no bounce. */
+  reveal: { duration: 240, dampingRatio: 1, reduceMotion: ReduceMotion.System },
+  /** Critically damped UI settle (~240 ms): release, thumbs, toggles. Never wobbles. */
+  ui: { duration: 240, dampingRatio: 1, reduceMotion: ReduceMotion.System },
+  /** Press release back to rest (~260 ms, no overshoot). */
+  release: { duration: 260, dampingRatio: 1, reduceMotion: ReduceMotion.System },
+  /** + button → Shift card. Smooth ~400 ms, critically damped (no bounce). */
+  morphOpen: { duration: 400, dampingRatio: 1, reduceMotion: ReduceMotion.System },
+  /** Card → + button. Crisp ~320 ms, no overshoot. */
+  morphClose: { duration: 320, dampingRatio: 1, reduceMotion: ReduceMotion.System },
+  /** Night: matched pace, critically damped. */
+  morphOpenNight: { duration: 420, dampingRatio: 1, reduceMotion: ReduceMotion.System },
+  morphCloseNight: { duration: 340, dampingRatio: 1, reduceMotion: ReduceMotion.System },
 } as const satisfies Record<string, WithSpringConfig>;
 
 export const pressScale = {
@@ -39,6 +39,14 @@ export const pressScale = {
 
 export const timing = {
   stagger: 40,
+  widgetStagger: 30,
+  tabTransition: 200,
+  counterRoll: 900,
+  digitTick: 320,
+  chartDraw: 650,
+  sheetOpen: 400,
+  sheetClose: 320,
+  contentFade: 180,
   themeCrossfade: 1200,
   blinkMin: 3000,
   blinkMax: 6000,
