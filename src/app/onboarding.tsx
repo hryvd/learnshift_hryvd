@@ -181,7 +181,8 @@ function Onboarding() {
 
   return (
     <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 24}
       style={[styles.root, { backgroundColor: c.bg, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }]}
     >
       <Backdrop glowY={step === 'welcome' ? 0.36 : 0.12} />
@@ -231,7 +232,9 @@ function ProgressDot({ on, done }: { on: boolean; done: boolean }) {
 /** One idea per screen; each page springs in from the side it came from. */
 function Page({ dir, children }: { dir: number; children: ReactNode }) {
   const reduced = useReducedMotion();
-  const x = useSharedValue(reduced ? 0 : 40 * dir);
+  const { width } = useWindowDimensions();
+  const travel = width >= 1024 ? 52 : width >= 600 ? 46 : 40;
+  const x = useSharedValue(reduced ? 0 : travel * dir);
   const o = useSharedValue(0);
   useEffect(() => {
     x.set(withSpring(0, spring.smooth));

@@ -15,6 +15,7 @@ import { FONT_MAIN, FONT_SECONDARY } from '@/design/typography';
 import { Paty } from '@/components/mascot/Paty';
 import { SplashTransition } from '@/components/mascot/SplashTransition';
 import { PhoneFrame, SHOW_FRAME } from '@/components/web/PhoneFrame';
+import { useOrientationPolicy } from '@/hooks/useOrientationPolicy';
 import * as api from '@/services/backend/api';
 import { SessionEffects } from '@/services/backend/session';
 import { clearTeacherCache } from '@/services/backend/teacher';
@@ -47,6 +48,7 @@ export default function RootLayout() {
 }
 
 function App() {
+  useOrientationPolicy();
   const [loaded, error] = useFonts({
     Inter_500Medium,
     Inter_600SemiBold,

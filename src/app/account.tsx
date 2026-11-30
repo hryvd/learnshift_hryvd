@@ -10,7 +10,8 @@ import { PatyAvatar } from '@/components/mascot/Paty';
 import { Card, IconButton, ListGroup, ListRow, Notice, PillButton, SheetHeader, Text, TextField } from '@/components/ui';
 import { haptic } from '@/design/haptics';
 import { useTheme } from '@/design/theme';
-import { radius, space } from '@/design/tokens';
+import { radius } from '@/design/tokens';
+import { useLayout } from '@/hooks/useLayout';
 import { useT } from '@/i18n/useT';
 import { IS_PITCH } from '@/lib/config';
 import * as api from '@/services/backend/api';
@@ -24,6 +25,7 @@ export default function Account() {
   const { c } = useTheme();
   const t = useT();
   const insets = useSafeAreaInsets();
+  const { formMaxWidth, gutter } = useLayout();
   const profile = useAuth((s) => s.profile);
   const guardians = useAppStore((s) => s.guardians);
   const guardianName = useAppStore((s) => s.guardian.name);
@@ -144,12 +146,21 @@ export default function Account() {
   };
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={[styles.root, { backgroundColor: c.bg }]}>
+    <KeyboardAvoidingView
+      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 24}
+      style={[styles.root, { backgroundColor: c.bg, paddingTop: Platform.OS === 'android' ? insets.top : 0 }]}
+    >
       <SheetHeader title="Account" right={{ label: t.common.done, onPress: () => router.back() }} />
       <ScrollView
         ref={scrollRef}
-        contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 32 }]}
+        contentContainerStyle={[
+          styles.body,
+          { paddingHorizontal: gutter, maxWidth: formMaxWidth, paddingBottom: insets.bottom + 48 },
+        ]}
         keyboardShouldPersistTaps="handled"
+        automaticallyAdjustKeyboardInsets
+        showsVerticalScrollIndicator={false}
       >
         <Card style={styles.me}>
           <PatyAvatar size={52} />
@@ -321,7 +332,7 @@ export default function Account() {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   flex: { flex: 1 },
-  body: { paddingHorizontal: space.screen, gap: 10, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  body: { gap: 10, width: '100%', alignSelf: 'center' },
   classSection: { gap: 10 },
   me: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   gap: { gap: 12, alignItems: 'stretch' },

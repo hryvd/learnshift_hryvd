@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
+import { KeyboardAvoidingView, Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring, withTiming } from 'react-native-reanimated';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -8,6 +8,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { ease, spring, useReducedMotion } from '@/design/motion';
 import { useTheme } from '@/design/theme';
 import { radius, space } from '@/design/tokens';
+import { useLayout } from '@/hooks/useLayout';
 
 type Props = {
   visible: boolean;
@@ -17,23 +18,26 @@ type Props = {
   surface?: string;
   style?: StyleProp<ViewStyle>;
   accessibilityLabel?: string;
-  /** Max width on wide screens (web dashboards). */
+  /** Max width on wide screens (web dashboards & tablets). */
   maxWidth?: number;
 };
 
 /**
- * In-screen bottom sheet: scrim fades, sheet springs up, drag the grabber
- * (or anywhere on the sheet's top) down to dismiss. Exit animates before unmount.
+ * In-screen bottom sheet on phones; centered floating modal card on tablets.
+ * Scrim fades, sheet springs in, drag the grabber down to dismiss. Exit animates before unmount.
  */
 export function BottomSheet({ visible, onClose, children, surface, style, accessibilityLabel, maxWidth = 560 }: Props) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
-  const { height: winH } = useWindowDimensions();
+  const { height: winH, isFloatingSheet, sheetMaxWidth, gutter, motionScale } = useLayout();
   const [mounted, setMounted] = useState(visible);
   const progress = useSharedValue(0);
   const drag = useSharedValue(0);
   const h = useSharedValue(winH);
+
+  const resolvedMaxW = isFloatingSheet ? Math.max(maxWidth, sheetMaxWidth) : maxWidth;
+  const floatingLift = Math.round(24 * motionScale);
 
   if (visible && !mounted) setMounted(true);
 
@@ -65,7 +69,7 @@ export function BottomSheet({ visible, onClose, children, surface, style, access
     },
     onDeactivate: (e) => {
       'worklet';
-      if (e.translationY > 110 || e.velocityY > 900) {
+      if (e.translationY > 110 * motionScale || e.velocityY > 900) {
         scheduleOnRN(onClose);
       } else {
         drag.set(withSpring(0, spring.snappy));
@@ -74,41 +78,83 @@ export function BottomSheet({ visible, onClose, children, surface, style, access
   });
 
   const scrim = useAnimatedStyle(() => ({ opacity: progress.get() }));
-  const sheet = useAnimatedStyle(() => ({
-    transform: [{ translateY: (1 - progress.get()) * (h.get() + 40) + drag.get() }],
-  }));
+  const sheet = useAnimatedStyle(() => {
+    const p = progress.get();
+    if (isFloatingSheet) {
+      return {
+        opacity: p,
+        transform: [
+          { translateY: (1 - p) * floatingLift + drag.get() },
+          { scale: reduced ? 1 : 0.96 + p * 0.04 },
+        ],
+      };
+    }
+    return {
+      transform: [{ translateY: (1 - p) * (h.get() + 40) + drag.get() }],
+    };
+  });
 
   if (!mounted) return null;
+
+  const card = (
+    <Animated.View
+      accessibilityViewIsModal
+      accessibilityLabel={accessibilityLabel}
+      onLayout={(e) => h.set(e.nativeEvent.layout.height)}
+      style={[
+        isFloatingSheet ? styles.floating : styles.sheet,
+        {
+          backgroundColor: surface ?? c.card,
+          paddingBottom: isFloatingSheet ? 20 : Math.max(insets.bottom, 16),
+          paddingHorizontal: gutter,
+          maxWidth: resolvedMaxW,
+          maxHeight: Math.round(winH * 0.86),
+        },
+        style,
+        sheet,
+      ]}
+    >
+      <GestureDetector gesture={pan}>
+        <View style={styles.handleZone}>
+          <View style={[styles.grabber, { backgroundColor: c.textTertiary }]} />
+        </View>
+      </GestureDetector>
+      {children}
+    </Animated.View>
+  );
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents={visible ? 'auto' : 'none'}>
       <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: c.scrim }, scrim]}>
         <Pressable style={styles.fill} onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" />
       </Animated.View>
-      <Animated.View
-        accessibilityViewIsModal
-        accessibilityLabel={accessibilityLabel}
-        onLayout={(e) => h.set(e.nativeEvent.layout.height)}
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        pointerEvents="box-none"
         style={[
-          styles.sheet,
-          { backgroundColor: surface ?? c.card, paddingBottom: Math.max(insets.bottom, 16), maxWidth },
-          style,
-          sheet,
+          StyleSheet.absoluteFill,
+          isFloatingSheet && [
+            styles.floatingWrap,
+            {
+              paddingHorizontal: gutter,
+              paddingTop: Math.max(insets.top, 20),
+              paddingBottom: Math.max(insets.bottom, 20),
+            },
+          ],
         ]}
       >
-        <GestureDetector gesture={pan}>
-          <View style={styles.handleZone}>
-            <View style={[styles.grabber, { backgroundColor: c.textTertiary }]} />
-          </View>
-        </GestureDetector>
-        {children}
-      </Animated.View>
+        {card}
+      </KeyboardAvoidingView>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
+  floatingWrap: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   sheet: {
     position: 'absolute',
     left: 0,
@@ -126,6 +172,18 @@ const styles = StyleSheet.create({
     shadowRadius: 24,
     shadowOffset: { width: 0, height: -4 },
     elevation: 16,
+  },
+  floating: {
+    width: '100%',
+    borderRadius: radius.sheet,
+    borderCurve: 'continuous',
+    paddingHorizontal: space.screen,
+    shadowColor: '#000',
+    shadowOpacity: 0.2,
+    shadowRadius: 32,
+    shadowOffset: { width: 0, height: 12 },
+    elevation: 20,
+    overflow: 'hidden',
   },
   handleZone: { alignItems: 'center', paddingTop: 8, paddingBottom: 12 },
   grabber: { width: 36, height: 5, borderRadius: 3 },

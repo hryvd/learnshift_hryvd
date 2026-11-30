@@ -14,14 +14,17 @@ import { spring, useReducedMotion } from '@/design/motion';
 import { useTheme } from '@/design/theme';
 import { radius } from '@/design/tokens';
 import { FONT_MAIN, fontFor } from '@/design/typography';
+import { useLayout } from '@/hooks/useLayout';
 
 import type { IconProps } from './icons';
 import { PressableScale } from './PressableScale';
 
 /** Height of the floating bar itself, without the raised center button. */
 export const BAR_HEIGHT = 64;
+const BAR_HEIGHT_TABLET = 70;
 const SIDE_GAP = 16;
 const ICON = 26;
+const ICON_TABLET = 28;
 const LABEL_LINE = 13;
 const LABEL_GAP = 2;
 /** Inactive icons sit centered; the active one rises to make room for its label. */
@@ -34,8 +37,10 @@ const ICON_DROP = (LABEL_LINE + LABEL_GAP) / 2;
  */
 export function useFloatingBar(): { bottom: number; inset: number } {
   const insets = useSafeAreaInsets();
-  const bottom = Math.max(insets.bottom - 10, 12);
-  return { bottom, inset: bottom + BAR_HEIGHT + 28 };
+  const { isTablet } = useLayout();
+  const barH = isTablet ? BAR_HEIGHT_TABLET : BAR_HEIGHT;
+  const bottom = Math.max(insets.bottom - 10, isTablet ? 18 : 12);
+  return { bottom, inset: bottom + barH + (isTablet ? 34 : 28) };
 }
 
 /**
@@ -124,6 +129,8 @@ export function FloatingBarShell({
 }) {
   const { isNight } = useTheme();
   const { bottom } = useFloatingBar();
+  const { isTablet, tabBarMaxWidth } = useLayout();
+  const barH = isTablet ? BAR_HEIGHT_TABLET : BAR_HEIGHT;
   const t = isNight ? TONE.night : TONE.day;
 
   let surface: ReactNode;
@@ -177,6 +184,8 @@ export function FloatingBarShell({
       <View
         style={[
           styles.bar,
+          { height: barH },
+          tabBarMaxWidth ? { maxWidth: tabBarMaxWidth, width: '100%', alignSelf: 'center' } : null,
           // CSS-style boxShadow draws only outside the bar, so it works over translucent glass on every platform.
           { boxShadow: t.drop },
         ]}
@@ -203,6 +212,9 @@ type BarTabProps = {
 export function BarTab({ label, Icon, active, tint, onPress, badge, accessibilityHint }: BarTabProps) {
   const { c } = useTheme();
   const reduced = useReducedMotion();
+  const { isTablet } = useLayout();
+  const iconSz = isTablet ? ICON_TABLET : ICON;
+  const barH = isTablet ? BAR_HEIGHT_TABLET : BAR_HEIGHT;
   const on = useSharedValue(active ? 1 : 0);
 
   useEffect(() => {
@@ -229,12 +241,12 @@ export function BarTab({ label, Icon, active, tint, onPress, badge, accessibilit
         if (!active) haptic.select();
         onPress();
       }}
-      style={styles.slot}
+      style={[styles.slot, { height: barH }]}
     >
-      <Animated.View style={[styles.icon, iconStyle]}>
-        <Icon size={ICON} color={c.tabIdle} />
+      <Animated.View style={[{ width: iconSz, height: iconSz }, iconStyle]}>
+        <Icon size={iconSz} color={c.tabIdle} />
         <Animated.View style={[StyleSheet.absoluteFill, tintStyle]}>
-          <Icon size={ICON} color={tint} />
+          <Icon size={iconSz} color={tint} />
         </Animated.View>
         {badge}
       </Animated.View>
@@ -243,7 +255,7 @@ export function BarTab({ label, Icon, active, tint, onPress, badge, accessibilit
         numberOfLines={1}
         importantForAccessibility="no"
         accessibilityElementsHidden
-        style={[styles.label, labelFont, { color: tint }, labelStyle]}
+        style={[styles.label, isTablet && styles.labelTablet, labelFont, { color: tint }, labelStyle]}
       >
         {label}
       </Animated.Text>
@@ -272,6 +284,9 @@ export function CenterPlusButton({
 }) {
   const { c } = useTheme();
   const reduced = useReducedMotion();
+  const { isTablet } = useLayout();
+  const btnSz = isTablet ? 64 : 58;
+  const barH = isTablet ? BAR_HEIGHT_TABLET : BAR_HEIGHT;
   const btnRef = useRef<ComponentRef<typeof View> | null>(null);
   const r = useSharedValue(open ? 1 : 0);
   useEffect(() => {
@@ -293,7 +308,7 @@ export function CenterPlusButton({
   };
 
   return (
-    <View style={styles.slot} pointerEvents={hidden ? 'none' : 'box-none'}>
+    <View style={[styles.slot, { height: barH }]} pointerEvents={hidden ? 'none' : 'box-none'}>
       <View ref={btnRef} collapsable={false} style={hidden ? styles.hiddenCenter : undefined}>
         <PressableScale
           onPress={handlePress}
@@ -301,10 +316,19 @@ export function CenterPlusButton({
           accessibilityRole="button"
           accessibilityLabel={open ? (openLabel ?? label) : label}
           accessibilityState={{ expanded: open }}
-          style={[styles.center, { backgroundColor: c.accent, shadowColor: c.accent }]}
+          style={[
+            styles.center,
+            {
+              width: btnSz,
+              height: btnSz,
+              borderRadius: btnSz / 2,
+              backgroundColor: c.accent,
+              shadowColor: c.accent,
+            },
+          ]}
         >
-          <Animated.View style={[styles.plusBox, plusStyle]}>
-            <RNText allowFontScaling={false} style={[styles.plus, { color: c.onAccent }]}>
+          <Animated.View style={[{ width: btnSz, height: btnSz, alignItems: 'center', justifyContent: 'center' }, plusStyle]}>
+            <RNText allowFontScaling={false} style={[styles.plus, isTablet && styles.plusTablet, { color: c.onAccent }]}>
               +
             </RNText>
           </Animated.View>
@@ -331,8 +355,8 @@ const styles = StyleSheet.create({
   clip: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: radius.card, overflow: 'hidden' },
   slot: { flex: 1, height: BAR_HEIGHT, alignItems: 'center', justifyContent: 'center', gap: LABEL_GAP },
   hiddenCenter: { opacity: 0 },
-  icon: { width: ICON, height: ICON },
   label: { fontSize: 10, lineHeight: LABEL_LINE },
+  labelTablet: { fontSize: 11.5, lineHeight: 14 },
   center: {
     width: 58,
     height: 58,
@@ -346,7 +370,6 @@ const styles = StyleSheet.create({
     shadowOffset: { width: 0, height: 4 },
     elevation: 8,
   },
-  plusBox: { width: 58, height: 58, alignItems: 'center', justifyContent: 'center' },
   plus: {
     fontFamily: FONT_MAIN,
     fontWeight: 'normal',
@@ -354,5 +377,9 @@ const styles = StyleSheet.create({
     lineHeight: 40,
     textAlign: 'center',
     includeFontPadding: false,
+  },
+  plusTablet: {
+    fontSize: 38,
+    lineHeight: 44,
   },
 });

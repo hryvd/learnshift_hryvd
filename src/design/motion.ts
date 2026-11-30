@@ -71,16 +71,17 @@ export const PRESS_IN_MS = 110;
  * ease-out), 30 ms stagger capped at 6 items. It plays alongside the native
  * screen slide, so it stays small: content arriving, not a second animation.
  */
-export function enterAt(index: number, reduced: boolean) {
+export function enterAt(index: number, reduced: boolean, scale = 1) {
   const delay = Math.min(index, 6) * 30;
   // Reanimated's web layout animations leave content hidden (visibility:
   // hidden until a keyframe that never starts), so web renders without them.
   if (Platform.OS === 'web') return undefined;
   if (reduced) return FadeIn.delay(delay).duration(200);
+  const rise = Math.round(6 * scale);
   return FadeInDown.delay(delay)
     .duration(280)
     .easing(ease.outStrong)
-    .withInitialValues({ opacity: 0, transform: [{ translateY: 6 }] });
+    .withInitialValues({ opacity: 0, transform: [{ translateY: rise }] });
 }
 
 export { useReducedMotion };

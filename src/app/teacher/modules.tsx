@@ -31,6 +31,7 @@ import { radius, space } from '@/design/tokens';
 import { fontFor } from '@/design/typography';
 import { usePullRefresh } from '@/hooks/useAutoRefresh';
 import { useDesktop } from '@/hooks/useDesktop';
+import { useLayout } from '@/hooks/useLayout';
 import { teacherStrings as T } from '@/i18n/staff';
 import { IS_PITCH, PITCH_NAMES } from '@/lib/config';
 import type { ClassModule, QuizDraft } from '@/services/ai/moduleGenerator';
@@ -51,8 +52,8 @@ const EMPTY_MODULES: ClassModule[] = [];
 export default function TeacherModules() {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
-  const { contentWidth: width, isDesktop } = useDesktop();
-  const wide = width >= 900;
+  const { isDesktop } = useDesktop();
+  const { pageMaxWidth } = useLayout();
   const pull = usePullRefresh(refreshTeacher);
 
   const classes = useTeacher((s) => s.classes);
@@ -132,7 +133,7 @@ export default function TeacherModules() {
       <ScrollView
         contentContainerStyle={[
           styles.body,
-          { maxWidth: isDesktop ? 1400 : wide ? 1100 : 560, paddingBottom: insets.bottom + (isDesktop ? 40 : 110) },
+          { maxWidth: isDesktop ? 1400 : pageMaxWidth, paddingBottom: insets.bottom + (isDesktop ? 40 : 110) },
           isDesktop && styles.bodyDesktop,
         ]}
         keyboardShouldPersistTaps="handled"

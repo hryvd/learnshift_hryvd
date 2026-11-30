@@ -5,7 +5,6 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import Animated, {
@@ -30,13 +29,15 @@ import { ease, spring, timing, useReducedMotion } from '@/design/motion';
 import { useTheme } from '@/design/theme';
 import { radius, space } from '@/design/tokens';
 import { FONT_MAIN } from '@/design/typography';
+import { useLayout } from '@/hooks/useLayout';
 import { useT } from '@/i18n/useT';
 
 import { ShiftSheetContent } from './ShiftSheet';
 
-const BTN = 58;
-const MAX_W = 560;
-const CLOSE = 36;
+const BTN_PHONE = 58;
+const BTN_TABLET = 64;
+const CLOSE_PHONE = 36;
+const CLOSE_TABLET = 40;
 /** Header starts fading in once the 400 ms card expansion is ~90% complete. */
 const HEADER_DELAY_MS = 320;
 /** Widgets start staggering in right after the header begins appearing. */
@@ -77,7 +78,17 @@ export function ShiftMorph({
   const t = useT();
   const insets = useSafeAreaInsets();
   const reduced = useReducedMotion();
-  const { width: winW, height: winH } = useWindowDimensions();
+  const layout = useLayout();
+  const { width: winW, height: winH, isTablet, isFloatingSheet, isLandscape, sheetMaxWidth, gutter, motionScale } = layout;
+
+  const btnSize = isTablet ? BTN_TABLET : BTN_PHONE;
+  const closeSize = isTablet ? CLOSE_TABLET : CLOSE_PHONE;
+  const safeTop = Math.max(insets.top, 16);
+  const safeBottom = Math.max(insets.bottom, 20);
+  const availableH = Math.max(240, winH - safeTop - safeBottom);
+  const maxCardH = isFloatingSheet
+    ? Math.min(Math.round(availableH * (isLandscape ? 0.92 : 0.84)), 760)
+    : Math.round(winH * 0.85);
 
   const [mounted, setMounted] = useState(visible);
   /** True only after the card has finished opening; gates the expensive boxShadow. */
@@ -94,9 +105,13 @@ export function ShiftMorph({
   /** Header opacity/rise progress, sequenced after the card opens and before it closes. */
   const headerProgress = useSharedValue(0);
   const navigatingRef = useRef(false);
-  const cardH = useSharedValue(Math.min(Math.round(winH * 0.78), 680));
+  const initialCardH = Math.min(Math.round(maxCardH * 0.9), 640);
+  const cardH = useSharedValue(initialCardH);
+  const cardTop = useSharedValue(
+    isFloatingSheet ? safeTop + Math.max(0, (availableH - initialCardH) / 2) : winH - initialCardH,
+  );
   const rowY = useSharedValue(23);
-  const rowH = useSharedValue(CLOSE);
+  const rowH = useSharedValue(closeSize);
 
   if (visible && !mounted) setMounted(true);
   if (visible !== prevVisible) {
@@ -189,12 +204,20 @@ export function ShiftMorph({
   }, [visible, onClose]);
 
   // Geometry (JS constants captured by worklets).
-  const cardW = Math.min(winW, MAX_W);
+  const cardW = isFloatingSheet ? Math.min(winW - gutter * 2, sheetMaxWidth) : Math.min(winW, sheetMaxWidth);
   const cardX = (winW - cardW) / 2;
-  const fromX = origin ? origin.x + (origin.width - BTN) / 2 : winW / 2 - BTN / 2;
-  const fromY = origin ? origin.y + (origin.height - BTN) / 2 : winH - Math.max(insets.bottom, 12) - 58;
-  const closeCx = cardX + cardW - space.screen - CLOSE / 2;
+  const originValid =
+    !!origin &&
+    origin.x >= 0 &&
+    origin.y >= 0 &&
+    origin.x + origin.width <= winW + 24 &&
+    origin.y + origin.height <= winH + 24;
+  const fromX = originValid ? origin.x + (origin.width - btnSize) / 2 : winW / 2 - btnSize / 2;
+  const fromY = originValid ? origin.y + (origin.height - btnSize) / 2 : winH - Math.max(insets.bottom, 12) - btnSize;
+  const closeCx = cardX + cardW - gutter - closeSize / 2;
   const sheetR = radius.sheet;
+  const bottomR = isFloatingSheet ? sheetR : 0;
+  const riseOffset = Math.round(8 * motionScale);
 
   const pan = usePanGesture({
     activeOffsetY: [-8, 8],
@@ -206,7 +229,7 @@ export function ShiftMorph({
     },
     onDeactivate: (e) => {
       'worklet';
-      if (e.translationY > 110 || e.velocityY > 550) {
+      if (e.translationY > 110 * motionScale || e.velocityY > 550) {
         scheduleOnRN(onClose);
       } else {
         drag.set(withSpring(0, spring.ui));
@@ -224,7 +247,7 @@ export function ShiftMorph({
   const shapeStyle = useAnimatedStyle(() => {
     const p = progress.get();
     const h = cardH.get();
-    const toY = winH - h;
+    const toY = cardTop.get();
     if (reduced) {
       return {
         left: cardX,
@@ -233,20 +256,20 @@ export function ShiftMorph({
         height: h,
         borderTopLeftRadius: sheetR,
         borderTopRightRadius: sheetR,
-        borderBottomLeftRadius: 0,
-        borderBottomRightRadius: 0,
+        borderBottomLeftRadius: bottomR,
+        borderBottomRightRadius: bottomR,
         opacity: p,
         backgroundColor: surface,
       };
     }
     const q = Math.max(0, p); // springs may dip below 0 on close; never invert the frame
-    const top = interpolate(q, [0, 1], [BTN / 2, sheetR], Extrapolation.CLAMP);
-    const bottom = interpolate(q, [0, 1], [BTN / 2, 0], Extrapolation.CLAMP);
+    const top = interpolate(q, [0, 1], [btnSize / 2, sheetR], Extrapolation.CLAMP);
+    const bottom = interpolate(q, [0, 1], [btnSize / 2, bottomR], Extrapolation.CLAMP);
     return {
       left: interpolate(q, [0, 1], [fromX, cardX]),
       top: interpolate(q, [0, 1], [fromY, toY]) + drag.get(),
-      width: interpolate(q, [0, 1], [BTN, cardW]),
-      height: interpolate(q, [0, 1], [BTN, h]),
+      width: interpolate(q, [0, 1], [btnSize, cardW]),
+      height: interpolate(q, [0, 1], [btnSize, h]),
       borderTopLeftRadius: top,
       borderTopRightRadius: top,
       borderBottomLeftRadius: bottom,
@@ -265,16 +288,16 @@ export function ShiftMorph({
     const hp = headerProgress.get();
     return {
       opacity: hp,
-      transform: [{ translateY: reduced ? 0 : (1 - hp) * 8 }],
+      transform: [{ translateY: reduced ? 0 : (1 - hp) * riseOffset }],
     };
   });
 
   // 3. Glyph: the '+' travels to the close button and turns into '×'.
   const glyphStyle = useAnimatedStyle(() => {
     const p = Math.max(0, progress.get());
-    const closeCy = winH - cardH.get() + rowY.get() + rowH.get() / 2;
-    const cx = interpolate(p, [0, 1], [fromX + BTN / 2, closeCx]);
-    const cy = interpolate(p, [0, 1], [fromY + BTN / 2, closeCy]) + drag.get();
+    const closeCy = cardTop.get() + rowY.get() + rowH.get() / 2;
+    const cx = interpolate(p, [0, 1], [fromX + btnSize / 2, closeCx]);
+    const cy = interpolate(p, [0, 1], [fromY + btnSize / 2, closeCy]) + drag.get();
     return {
       opacity: reduced ? p : 1,
       transform: [
@@ -296,6 +319,84 @@ export function ShiftMorph({
 
   if (!mounted) return null;
 
+  const cardContent = (
+    <Animated.View
+      onLayout={(e) => {
+        const { height, y } = e.nativeEvent.layout;
+        if (height > 0) {
+          cardH.set(height);
+          cardTop.set(isFloatingSheet ? y : winH - height);
+        }
+      }}
+      style={[
+        isFloatingSheet ? styles.contentFloating : styles.content,
+        {
+          ...(isFloatingSheet ? null : { left: cardX }),
+          width: cardW,
+          maxHeight: maxCardH,
+          paddingHorizontal: gutter,
+          paddingBottom: isFloatingSheet ? 20 : safeBottom,
+          borderTopLeftRadius: sheetR,
+          borderTopRightRadius: sheetR,
+          borderBottomLeftRadius: bottomR,
+          borderBottomRightRadius: bottomR,
+        },
+        contentDragStyle,
+      ]}
+    >
+      <GestureDetector gesture={pan}>
+        <Animated.View style={[styles.header, headerStyle]}>
+          <View style={[styles.grabber, { backgroundColor: c.textTertiary }]} />
+          <View
+            style={styles.headerRow}
+            onLayout={(e) => {
+              rowY.set(e.nativeEvent.layout.y);
+              rowH.set(e.nativeEvent.layout.height);
+            }}
+          >
+            <Text variant="title" style={styles.flex}>
+              {t.shift.title}
+            </Text>
+            {/* The visible × is the flying glyph; this is its hit target and disc. */}
+            <Pressable
+              onPress={() => {
+                haptic.select();
+                onClose();
+              }}
+              hitSlop={10}
+              accessibilityRole="button"
+              accessibilityLabel={t.common.close}
+              style={({ pressed }) => [
+                {
+                  width: closeSize,
+                  height: closeSize,
+                  borderRadius: closeSize / 2,
+                  backgroundColor: c.inset,
+                  transform: [{ scale: pressed ? 0.92 : 1 }],
+                },
+              ]}
+            />
+          </View>
+        </Animated.View>
+      </GestureDetector>
+
+      <ScrollView
+        style={styles.scroll}
+        showsVerticalScrollIndicator={true}
+        nestedScrollEnabled
+        bounces={Platform.OS === 'ios'}
+        contentContainerStyle={styles.scrollContent}
+      >
+        <ShiftSheetContent
+          onClose={navigateClose}
+          visible={visible}
+          openDelayMs={WIDGETS_DELAY_MS}
+          exitMs={CONTENT_EXIT_MS}
+        />
+      </ScrollView>
+    </Animated.View>
+  );
+
   return (
     <Animated.View
       style={[StyleSheet.absoluteFill, fadeStyle]}
@@ -311,67 +412,28 @@ export function ShiftMorph({
         pointerEvents="none"
         style={[
           styles.shape,
-          settled && (isNight ? styles.shapeShadowNight : styles.shapeShadow),
+          settled &&
+            (isFloatingSheet
+              ? isNight
+                ? styles.floatingShadowNight
+                : styles.floatingShadow
+              : isNight
+                ? styles.shapeShadowNight
+                : styles.shapeShadow),
           shapeStyle,
         ]}
       />
 
-      <Animated.View
-        onLayout={(e) => {
-          const { height } = e.nativeEvent.layout;
-          if (height > 0) cardH.set(height);
-        }}
-        style={[
-          styles.content,
-          {
-            left: cardX,
-            width: cardW,
-            maxHeight: Math.round(winH * 0.85),
-            paddingBottom: Math.max(insets.bottom, 20),
-          },
-          contentDragStyle,
-        ]}
-      >
-        <GestureDetector gesture={pan}>
-          <Animated.View style={[styles.header, headerStyle]}>
-            <View style={[styles.grabber, { backgroundColor: c.textTertiary }]} />
-            <View
-              style={styles.headerRow}
-              onLayout={(e) => {
-                rowY.set(e.nativeEvent.layout.y);
-                rowH.set(e.nativeEvent.layout.height);
-              }}
-            >
-              <Text variant="title" style={styles.flex}>
-                {t.shift.title}
-              </Text>
-              {/* The visible × is the flying glyph; this is its hit target and disc. */}
-              <Pressable
-                onPress={() => {
-                  haptic.select();
-                  onClose();
-                }}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel={t.common.close}
-                style={({ pressed }) => [
-                  styles.closeBtn,
-                  { backgroundColor: c.inset, transform: [{ scale: pressed ? 0.92 : 1 }] },
-                ]}
-              />
-            </View>
-          </Animated.View>
-        </GestureDetector>
-
-        <ScrollView showsVerticalScrollIndicator={false} bounces={false} contentContainerStyle={styles.scrollContent}>
-          <ShiftSheetContent
-            onClose={navigateClose}
-            visible={visible}
-            openDelayMs={WIDGETS_DELAY_MS}
-            exitMs={CONTENT_EXIT_MS}
-          />
-        </ScrollView>
-      </Animated.View>
+      {isFloatingSheet ? (
+        <View
+          pointerEvents="box-none"
+          style={[StyleSheet.absoluteFill, styles.floatingWrap, { paddingTop: safeTop, paddingBottom: safeBottom }]}
+        >
+          {cardContent}
+        </View>
+      ) : (
+        cardContent
+      )}
 
       <Animated.View pointerEvents="none" style={[styles.glyph, glyphStyle]}>
         <Animated.Text allowFontScaling={false} style={[styles.plusGlyph, glyphColor]}>
@@ -397,16 +459,29 @@ const styles = StyleSheet.create({
   shapeShadowNight: {
     boxShadow: '0 -6px 28px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08), inset 0 0 0 0.5px rgba(255,255,255,0.06)',
   },
+  floatingShadow: {
+    boxShadow: '0 18px 48px rgba(0,0,0,0.22)',
+  },
+  floatingShadowNight: {
+    boxShadow: '0 18px 48px rgba(0,0,0,0.55), inset 0 1px 0 rgba(255,255,255,0.10), inset 0 0 0 0.5px rgba(255,255,255,0.08)',
+  },
+  floatingWrap: {
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
   content: {
     position: 'absolute',
     bottom: 0,
-    paddingHorizontal: space.screen,
+    overflow: 'hidden',
+  },
+  contentFloating: {
+    overflow: 'hidden',
   },
   header: { paddingTop: 10, paddingBottom: space.sm, gap: 8 },
   grabber: { width: 36, height: 5, borderRadius: 3, alignSelf: 'center' },
   headerRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  scrollContent: { paddingBottom: 6 },
-  closeBtn: { width: CLOSE, height: CLOSE, borderRadius: CLOSE / 2 },
+  scroll: { flexShrink: 1, minHeight: 0 },
+  scrollContent: { paddingBottom: 8 },
   glyph: {
     position: 'absolute',
     left: 0,

@@ -3,6 +3,7 @@ import { StyleSheet, Text as RNText, type TextProps as RNTextProps } from 'react
 import { useTheme } from '@/design/theme';
 import type { Palette } from '@/design/tokens';
 import { familyFor, maxScaleFor, textStyle, type Variant } from '@/design/typography';
+import { useLayout } from '@/hooks/useLayout';
 
 type ColorKey = { [K in keyof Palette]: Palette[K] extends string ? K : never }[keyof Palette];
 
@@ -33,6 +34,7 @@ function familyForWeight(weight: string | number | undefined): string | undefine
 
 export function Text({ variant = 'body', color, align, tabular, style, ...rest }: TextProps) {
   const { c } = useTheme();
+  const { typeScale } = useLayout();
   const base = textStyle(variant);
   const key = color ?? defaultColor[variant] ?? 'text';
   const resolved = key in c ? (c[key as ColorKey] as string) : key;
@@ -40,6 +42,13 @@ export function Text({ variant = 'body', color, align, tabular, style, ...rest }
   const overrideFamily =
     flat && !flat.fontFamily ? familyForWeight(flat.fontWeight) : undefined;
   const resolvedFamily = flat?.fontFamily ?? overrideFamily ?? base.fontFamily;
+  const scaled =
+    typeScale !== 1 && flat?.fontSize == null && base.fontSize != null
+      ? {
+          fontSize: Math.round(base.fontSize * typeScale * 2) / 2,
+          ...(base.lineHeight != null ? { lineHeight: Math.round(base.lineHeight * typeScale) } : null),
+        }
+      : null;
 
   return (
     <RNText
@@ -47,6 +56,7 @@ export function Text({ variant = 'body', color, align, tabular, style, ...rest }
       {...rest}
       style={[
         base,
+        scaled,
         { color: resolved },
         align ? { textAlign: align } : null,
         tabular ? { fontVariant: ['tabular-nums'] } : null,

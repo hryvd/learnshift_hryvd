@@ -30,6 +30,7 @@ import {
   Text,
 } from '@/components/ui';
 import { useDesktop } from '@/hooks/useDesktop';
+import { useLayout } from '@/hooks/useLayout';
 import { downloadFile, toCsv } from '@/lib/exportFile';
 import { MOD, useShortcut } from '@/lib/shortcuts';
 import { buildSections, needsSupport, type Section, type Student } from '@/data/class';
@@ -169,6 +170,7 @@ function Frame({
   const insets = useSafeAreaInsets();
   const pull = usePullRefresh(refreshTeacher);
   const { isDesktop } = useDesktop();
+  const { pageMaxWidth } = useLayout();
   return (
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -177,7 +179,7 @@ function Frame({
           <ScrollView
             contentContainerStyle={[
               styles.body,
-              { maxWidth: isDesktop ? 760 : 560, paddingBottom: insets.bottom + (isDesktop ? 40 : 110) },
+              { maxWidth: isDesktop ? 760 : pageMaxWidth, paddingBottom: insets.bottom + (isDesktop ? 40 : 110) },
             ]}
             keyboardShouldPersistTaps="handled"
             refreshControl={
@@ -233,7 +235,9 @@ function Dashboard({
   const insets = useSafeAreaInsets();
   const pull = usePullRefresh(refreshTeacher);
   const { contentWidth: width, isDesktop, height: winH } = useDesktop();
-  const wide = width >= 900;
+  const { pageMaxWidth } = useLayout();
+  // Two-column dashboard only on laptop web; tablets keep the focused single column.
+  const wide = isDesktop && width >= 900;
   const [cell, setCell] = useState<{ s: Student; skill: SkillId } | null>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'all' | 'support' | 'none'>('all');
@@ -305,7 +309,7 @@ function Dashboard({
   };
   const classAvg = active.length ? active.reduce((a, st) => a + avgOf(st), 0) / active.length : null;
 
-  const maxW = isDesktop ? 1400 : wide ? 1240 : 560;
+  const maxW = isDesktop ? 1400 : pageMaxWidth;
   const contentW = Math.min(width, maxW) - space.screen * 2;
   const heatW = wide ? contentW * 0.62 - space.gap / 2 : contentW;
   const heatInner = heatW - space.card * 2;

@@ -3,13 +3,15 @@
     "name": "LearnShift",
     "slug": "learnshift",
     "version": "1.0.11",
-    "orientation": "portrait",
+    "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "learnshift",
     "userInterfaceStyle": "light",
     "ios": {
       "bundleIdentifier": "com.learnshift.app",
       "buildNumber": "11",
+      "supportsTablet": true,
+      "requireFullScreen": false,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
       }
