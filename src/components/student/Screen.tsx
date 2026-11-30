@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useFloatingBar } from '@/components/ui/FloatingBar';
 import { useTheme } from '@/design/theme';
-import { space } from '@/design/tokens';
+import { useLayout } from '@/hooks/useLayout';
 
 /** Space the floating tab bar takes at the bottom of a tab screen. */
 export function useTabInset(): number {
@@ -19,6 +19,8 @@ type Props = {
   tabs?: boolean;
   /** Content is inside a modal sheet: no top safe-area inset. */
   sheet?: boolean;
+  /** Use the wider tablet dashboard column (for 2-column screens like Home, Insights, Learn, Profile). */
+  wide?: boolean;
   contentStyle?: StyleProp<ViewStyle>;
   scroll?: boolean;
   /** Overlays (sheets, toasts) rendered above the scroll view. */
@@ -27,11 +29,23 @@ type Props = {
   onRefresh?: () => Promise<unknown>;
 };
 
-/** Canvas + safe areas + a centered, max-width column. */
-export function Screen({ children, header, tabs, sheet, contentStyle, scroll = true, overlay, onRefresh }: Props) {
+/** Canvas + safe areas + a centered, responsive max-width column. */
+export function Screen({
+  children,
+  header,
+  tabs,
+  sheet,
+  wide = false,
+  contentStyle,
+  scroll = true,
+  overlay,
+  onRefresh,
+}: Props) {
   const { c } = useTheme();
   const insets = useSafeAreaInsets();
   const tabInset = useTabInset();
+  const { contentMaxWidth, formMaxWidth, gutter, cardGap } = useLayout();
+  const maxWidth = wide ? contentMaxWidth : formMaxWidth;
   const bottom = tabs ? tabInset : Math.max(insets.bottom, 16) + 24;
   const [refreshing, setRefreshing] = useState(false);
   const refresh = () => {
@@ -41,14 +55,21 @@ export function Screen({ children, header, tabs, sheet, contentStyle, scroll = t
       .catch(() => {})
       .finally(() => setRefreshing(false));
   };
+  const columnStyle = [
+    styles.content,
+    { paddingHorizontal: gutter, gap: cardGap, maxWidth, paddingBottom: bottom },
+    contentStyle,
+  ];
   return (
     <View style={[styles.root, { backgroundColor: c.bg, paddingTop: sheet ? 0 : insets.top }]}>
       {header}
       {scroll ? (
         <ScrollView
           style={styles.root}
-          contentContainerStyle={[styles.content, { paddingBottom: bottom }, contentStyle]}
+          contentContainerStyle={columnStyle}
           showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          automaticallyAdjustKeyboardInsets
           refreshControl={
             onRefresh ? (
               <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={c.accent} colors={[c.accent]} />
@@ -58,7 +79,7 @@ export function Screen({ children, header, tabs, sheet, contentStyle, scroll = t
           {children}
         </ScrollView>
       ) : (
-        <View style={[styles.root, styles.content, { paddingBottom: bottom }, contentStyle]}>{children}</View>
+        <View style={[styles.root, columnStyle]}>{children}</View>
       )}
       {overlay}
     </View>
@@ -67,5 +88,5 @@ export function Screen({ children, header, tabs, sheet, contentStyle, scroll = t
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
-  content: { paddingHorizontal: space.screen, gap: space.gap, width: '100%', maxWidth: 560, alignSelf: 'center' },
+  content: { width: '100%', alignSelf: 'center' },
 });

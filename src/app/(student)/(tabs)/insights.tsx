@@ -15,6 +15,7 @@ import { useDevice } from '@/services/monitor/bridge';
 import { timing } from '@/design/motion';
 import { useTheme } from '@/design/theme';
 import { space } from '@/design/tokens';
+import { useLayout } from '@/hooks/useLayout';
 import { useScreenReady } from '@/hooks/useScreenReady';
 import { useWeek, weeklyGrade, heatmapDate, learnHeatmap, masteryGain } from '@/hooks/useWeek';
 import { formatDuration, useT, useL } from '@/i18n/useT';
@@ -36,6 +37,8 @@ export default function Insights() {
   const { c } = useTheme();
   const t = useT();
   const L = useL();
+  const { isTablet, isLargeTablet, isLandscape, columns, cardGap } = useLayout();
+  const twoCol = columns === 2;
   const insightsReady = useScreenReady(timing.tabTransition);
   const week = useWeek();
   const breaksToday = useAppStore((s) => (s.breaksDay === todayKey() ? s.breaksToday : 0));
@@ -115,132 +118,182 @@ export default function Insights() {
   const feedMin = 42 + Math.round(feed.minutes);
   const calmNights = week.days.filter((d) => d.lateMinutes === 0).length;
 
+  const heatmapCard = (
+    <Card style={[styles.gap, twoCol && styles.cardFill]}>
+      <View style={styles.rowBetween}>
+        <View style={styles.flex}>
+          <Text variant="headline">{t.insights.learningDays}</Text>
+          <Text variant="subhead">{t.insights.learningDaysSub(week.breaks)}</Text>
+        </View>
+        <View style={styles.inline}>
+          <Text variant="title">{learningDays}</Text>
+          <Text variant="caption"> {t.insights.days}</Text>
+        </View>
+      </View>
+      <Heatmap
+        data={heat}
+        weeks={WEEKS}
+        months={months}
+        accessibilityLabel={`${t.insights.learningDays}: ${learningDays} ${t.insights.days}`}
+        accessibilityHint={t.insights.tapDayHint}
+        describe={describeDay}
+      />
+    </Card>
+  );
+
+  const screenTimeCard = (
+    <Card style={[styles.gap, twoCol && styles.cardFill]}>
+      <View style={styles.rowBetween}>
+        <View>
+          <Text variant="headline">{t.insights.screenTime}</Text>
+          <Text variant="subhead">{t.insights.avg(formatDuration(week.avgMinutes))}</Text>
+        </View>
+        <Text variant="subhead" color="success">
+          {t.insights.vsLast(formatDuration(week.dropMinutes))}
+        </Text>
+      </View>
+      <BarChart
+        values={week.days.map((d) => d.minutes)}
+        labels={labels}
+        highlight={todayIdx}
+        highlightLabel={formatDuration(week.days[todayIdx].minutes)}
+        active={insightsReady}
+        accessibilityLabel={`${t.insights.screenTime}: ${week.days.map((d, k) => `${labels[k]} ${formatDuration(d.minutes)}`).join(', ')}`}
+      />
+    </Card>
+  );
+
+  const statRow1 = (
+    <View style={[styles.row, { gap: cardGap }]}>
+      <StatTile
+        label={t.insights.lateNight}
+        value={week.lateMinutes}
+        unit="m"
+        caption={t.insights.thisWeek}
+        active={insightsReady}
+        icon={<Moon size={16} weight="fill" color={c.indigo} />}
+        style={styles.flex}
+      />
+      <StatTile
+        label={t.insights.breaks}
+        value={week.breaks}
+        caption={
+          breaksToday > 0
+            ? `${breaksToday} ${t.common.today.toLowerCase()} · ${t.insights.thisWeek}`
+            : t.insights.taken
+        }
+        active={insightsReady}
+        icon={<Lightning size={16} weight="fill" color={c.accent} />}
+        style={styles.flex}
+      />
+    </View>
+  );
+
+  const statRow2 = (
+    <View style={[styles.row, { gap: cardGap }]}>
+      <StatTile
+        label={t.insights.mastery}
+        value={`+${Math.round(masteryUp * 100)}`}
+        unit="%"
+        caption={t.insights.fractionsUp(L(SHORT[focus]))}
+        active={insightsReady}
+        icon={<Sparkle size={16} weight="fill" color={c.success} />}
+        style={styles.flex}
+        onPress={() => router.push({ pathname: '/skill/[id]', params: { id: focus } })}
+      />
+      <StatTile
+        label={t.insights.feed}
+        value={feedMin}
+        unit="m"
+        caption={t.insights.underCap}
+        active={insightsReady}
+        icon={<Timer size={16} weight="fill" color={c.tabInsights} />}
+        style={styles.flex}
+      />
+    </View>
+  );
+
+  const reportCard = (
+    <Card style={[styles.report, twoCol && styles.cardFill]}>
+      <Ring
+        progress={score}
+        size={isTablet ? 112 : 104}
+        stroke={9}
+        active={insightsReady}
+        accessibilityLabel={`${t.insights.report}: ${grade}`}
+      >
+        <Text variant="statNumber">{grade}</Text>
+      </Ring>
+      <View style={styles.flexGap}>
+        <Chip label={t.insights.report} kind="accent" style={styles.smallChip} />
+        <Text variant="headline">{t.insights.reportTitle}</Text>
+        <Text variant="subhead">{t.insights.reportSub(calmNights)}</Text>
+      </View>
+    </Card>
+  );
+
+  const wideStatsPair = isLargeTablet || (isTablet && isLandscape);
+
   let i = 0;
   return (
     <Screen
       tabs
+      wide
       onRefresh={refreshInsights}
       header={
         <LargeTitleHeader
+          wide
           title={t.insights.title}
           action={{ label: t.common.share, onPress: () => router.push('/share') }}
         />
       }
     >
-      <Stagger index={i++}>
-        <Card style={styles.gap}>
-          <View style={styles.rowBetween}>
-            <View style={styles.flex}>
-              <Text variant="headline">{t.insights.learningDays}</Text>
-              <Text variant="subhead">{t.insights.learningDaysSub(week.breaks)}</Text>
-            </View>
-            <View style={styles.inline}>
-              <Text variant="title">{learningDays}</Text>
-              <Text variant="caption"> {t.insights.days}</Text>
-            </View>
+      {twoCol ? (
+        <>
+          <View style={[styles.twoCol, { gap: cardGap }]}>
+            <Stagger index={i++} style={styles.flex}>
+              {heatmapCard}
+            </Stagger>
+            <Stagger index={i++} style={styles.flex}>
+              {screenTimeCard}
+            </Stagger>
           </View>
-          <Heatmap
-            data={heat}
-            weeks={WEEKS}
-            months={months}
-            accessibilityLabel={`${t.insights.learningDays}: ${learningDays} ${t.insights.days}`}
-            accessibilityHint={t.insights.tapDayHint}
-            describe={describeDay}
-          />
-        </Card>
-      </Stagger>
-
-      <Stagger index={i++}>
-        <Card style={styles.gap}>
-          <View style={styles.rowBetween}>
-            <View>
-              <Text variant="headline">{t.insights.screenTime}</Text>
-              <Text variant="subhead">{t.insights.avg(formatDuration(week.avgMinutes))}</Text>
+          {wideStatsPair ? (
+            <View style={[styles.twoCol, { gap: cardGap }]}>
+              <View style={[styles.colStack, { gap: cardGap }]}>
+                <Stagger index={i++}>{statRow1}</Stagger>
+                <Stagger index={i++}>{statRow2}</Stagger>
+              </View>
+              <Stagger index={i++} style={styles.flex}>
+                {reportCard}
+              </Stagger>
             </View>
-            <Text variant="subhead" color="success">
-              {t.insights.vsLast(formatDuration(week.dropMinutes))}
-            </Text>
-          </View>
-          <BarChart
-            values={week.days.map((d) => d.minutes)}
-            labels={labels}
-            highlight={todayIdx}
-            highlightLabel={formatDuration(week.days[todayIdx].minutes)}
-            active={insightsReady}
-            accessibilityLabel={`${t.insights.screenTime}: ${week.days.map((d, k) => `${labels[k]} ${formatDuration(d.minutes)}`).join(', ')}`}
-          />
-        </Card>
-      </Stagger>
-
-      <Stagger index={i++} style={styles.row}>
-        <StatTile
-          label={t.insights.lateNight}
-          value={week.lateMinutes}
-          unit="m"
-          caption={t.insights.thisWeek}
-          active={insightsReady}
-          icon={<Moon size={16} weight="fill" color={c.indigo} />}
-          style={styles.flex}
-        />
-        <StatTile
-          label={t.insights.breaks}
-          value={week.breaks}
-          caption={
-            breaksToday > 0
-              ? `${breaksToday} ${t.common.today.toLowerCase()} · ${t.insights.thisWeek}`
-              : t.insights.taken
-          }
-          active={insightsReady}
-          icon={<Lightning size={16} weight="fill" color={c.accent} />}
-          style={styles.flex}
-        />
-      </Stagger>
-      <Stagger index={i++} style={styles.row}>
-        <StatTile
-          label={t.insights.mastery}
-          value={`+${Math.round(masteryUp * 100)}`}
-          unit="%"
-          caption={t.insights.fractionsUp(L(SHORT[focus]))}
-          active={insightsReady}
-          icon={<Sparkle size={16} weight="fill" color={c.success} />}
-          style={styles.flex}
-          onPress={() => router.push({ pathname: '/skill/[id]', params: { id: focus } })}
-        />
-        <StatTile
-          label={t.insights.feed}
-          value={feedMin}
-          unit="m"
-          caption={t.insights.underCap}
-          active={insightsReady}
-          icon={<Timer size={16} weight="fill" color={c.tabInsights} />}
-          style={styles.flex}
-        />
-      </Stagger>
-
-      <Stagger index={i++}>
-        <Card style={styles.report}>
-          <Ring
-            progress={score}
-            size={104}
-            stroke={9}
-            active={insightsReady}
-            accessibilityLabel={`${t.insights.report}: ${grade}`}
-          >
-            <Text variant="statNumber">{grade}</Text>
-          </Ring>
-          <View style={styles.flexGap}>
-            <Chip label={t.insights.report} kind="accent" style={styles.smallChip} />
-            <Text variant="headline">{t.insights.reportTitle}</Text>
-            <Text variant="subhead">{t.insights.reportSub(calmNights)}</Text>
-          </View>
-        </Card>
-      </Stagger>
+          ) : (
+            <>
+              <Stagger index={i++}>{statRow1}</Stagger>
+              <Stagger index={i++}>{statRow2}</Stagger>
+              <Stagger index={i++}>{reportCard}</Stagger>
+            </>
+          )}
+        </>
+      ) : (
+        <>
+          <Stagger index={i++}>{heatmapCard}</Stagger>
+          <Stagger index={i++}>{screenTimeCard}</Stagger>
+          <Stagger index={i++}>{statRow1}</Stagger>
+          <Stagger index={i++}>{statRow2}</Stagger>
+          <Stagger index={i++}>{reportCard}</Stagger>
+        </>
+      )}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  colStack: { flex: 1.15 },
+  twoCol: { flexDirection: 'row', alignItems: 'stretch' },
+  cardFill: { flex: 1 },
   flexGap: { flex: 1, gap: 4, alignItems: 'flex-start' },
   gap: { gap: 14 },
   row: { flexDirection: 'row', gap: space.gap },

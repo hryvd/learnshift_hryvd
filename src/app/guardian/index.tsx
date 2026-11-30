@@ -69,6 +69,8 @@ import { useTheme } from '@/design/theme';
 import { radius, space } from '@/design/tokens';
 import { fontFor } from '@/design/typography';
 import { usePullRefresh } from '@/hooks/useAutoRefresh';
+import { DESKTOP_MIN } from '@/hooks/useDesktop';
+import { useLayout } from '@/hooks/useLayout';
 import { useNow } from '@/hooks/useNow';
 import { habitGrade, realWeek, useWeek } from '@/hooks/useWeek';
 import { useGuardianT } from '@/i18n/staff';
@@ -482,7 +484,9 @@ function Layout({ v, error, pending }: { v: GView | null; error?: string | null;
   const insets = useSafeAreaInsets();
   const pull = usePullRefresh(refreshGuardian);
   const { width } = useWindowDimensions();
-  const wide = width >= 900;
+  const { pageMaxWidth } = useLayout();
+  // Side-by-side panels only on laptop web; tablets get one centered column.
+  const wide = Platform.OS === 'web' && width >= DESKTOP_MIN;
   const children = useGuardian((s) => s.children);
   const selected = useGuardian((s) => s.selected);
   const me = useAuth((s) => s.profile);
@@ -555,7 +559,7 @@ function Layout({ v, error, pending }: { v: GView | null; error?: string | null;
       style={[styles.root, { backgroundColor: c.bg, paddingTop: insets.top }]}
     >
       <ScrollView
-        contentContainerStyle={[styles.body, { maxWidth: wide ? 1100 : 560, paddingBottom: insets.bottom + 40 }]}
+        contentContainerStyle={[styles.body, { maxWidth: wide ? 1100 : pageMaxWidth, paddingBottom: insets.bottom + 40 }]}
         keyboardShouldPersistTaps="handled"
         refreshControl={
           IS_PITCH ? undefined : (

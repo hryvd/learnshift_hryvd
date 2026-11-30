@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams, type Href } from 'expo-router';
 import { ChalkboardTeacher, Play } from '@/components/ui/icons';
 
@@ -24,6 +24,7 @@ import { haptic } from '@/design/haptics';
 import { useTheme } from '@/design/theme';
 import { radius, space } from '@/design/tokens';
 import { fontFor } from '@/design/typography';
+import { useLayout } from '@/hooks/useLayout';
 import { useLive } from '@/hooks/useLive';
 import { useL, useT } from '@/i18n/useT';
 import { useAppStore } from '@/store/useAppStore';
@@ -42,7 +43,7 @@ export default function Learn() {
   }
 
   return (
-    <Screen tabs header={<LargeTitleHeader title={t.learn.title} />}>
+    <Screen tabs wide header={<LargeTitleHeader wide title={t.learn.title} />}>
       <SegmentedControl<Seg>
         options={[
           { value: 'you', label: t.learn.forYou },
@@ -59,14 +60,20 @@ export default function Learn() {
 
 function ForYou() {
   const { c, isNight } = useTheme();
+  const { isTablet, cardGap } = useLayout();
   const grade = useAppStore((s) => s.learningGrade);
   const fil = useAppStore((s) => s.lang === 'fil');
   const classModules = useAppStore((s) => s.classModules);
   const teacherBg = isNight ? c.accentTint : '#FFF3EC';
   const teacherBorder = isNight ? 'rgba(242,166,90,0.38)' : 'rgba(194,65,12,0.20)';
 
+  const subjectItems = [
+    { id: 'mixed' as const, label: fil ? 'Surprise me · All subjects' : 'Surprise me · All subjects' },
+    ...SUBJECTS,
+  ];
+
   return (
-    <View style={{ gap: 14 }}>
+    <View style={{ gap: cardGap }}>
       {classModules.length > 0 ? (
         <Card style={[styles.teacherCard, { backgroundColor: teacherBg, borderColor: teacherBorder }]}>
           <View style={styles.teacherHeader}>
@@ -129,18 +136,27 @@ function ForYou() {
           onPress={() => router.push('/personalization' as Href)}
         />
       </Card>
-      {[{ id: 'mixed' as const, label: fil ? 'Surprise me · All subjects' : 'Surprise me · All subjects' }, ...SUBJECTS].map((subject, index) => (
-        <Card
-          key={subject.id}
-          onPress={() => router.push({ pathname: '/feed', params: { subject: subject.id } })}
-          style={{ flexDirection: 'row', alignItems: 'center', gap: 16 }}
-          accessibilityLabel={`Practice ${subject.label}, grade ${grade}`}
-        >
-          <View style={{ width: 48, height: 48, borderRadius: 16, backgroundColor: c.accentTint, alignItems: 'center', justifyContent: 'center' }}><Text variant="title" color="accent">{['✦', '＋', 'Aa', 'Ab', '⚗', '◎'][index]}</Text></View>
-          <View style={{ flex: 1, gap: 4 }}><Text variant="headline">{subject.label}</Text><Text variant="subhead">{countFor(practiceGrade(grade), subject.id)} {fil ? 'tanong sa baitang mo' : 'questions for your grade'}</Text></View>
-          <Play size={20} color={c.accent} weight="fill" />
-        </Card>
-      ))}
+      <View style={isTablet ? [styles.subjectGrid, { gap: cardGap }] : { gap: cardGap }}>
+        {subjectItems.map((subject, index) => (
+          <Card
+            key={subject.id}
+            onPress={() => router.push({ pathname: '/feed', params: { subject: subject.id } })}
+            style={[styles.subjectCard, isTablet && styles.subjectCardTablet]}
+            accessibilityLabel={`Practice ${subject.label}, grade ${grade}`}
+          >
+            <View style={[styles.subjectBadge, { backgroundColor: c.accentTint }]}>
+              <Text variant="title" color="accent">{['✦', '＋', 'Aa', 'Ab', '⚗', '◎'][index]}</Text>
+            </View>
+            <View style={styles.subjectCopy}>
+              <Text variant="headline" numberOfLines={1}>{subject.label}</Text>
+              <Text variant="subhead" numberOfLines={1}>
+                {countFor(practiceGrade(grade), subject.id)} {fil ? 'tanong sa baitang mo' : 'questions for your grade'}
+              </Text>
+            </View>
+            <Play size={20} color={c.accent} weight="fill" />
+          </Card>
+        ))}
+      </View>
     </View>
   );
 }
@@ -157,8 +173,11 @@ function Skills() {
   const [pickedSubject, setPickedSubject] = useState<SubjectId>(
     learningSubject !== 'mixed' ? learningSubject : 'math',
   );
-  const { width } = useWindowDimensions();
-  const graphW = Math.min(width, 560) - space.screen * 2 - space.card * 2;
+  const { width, columns, contentMaxWidth, gutter, cardGap } = useLayout();
+  const twoCol = columns === 2;
+  const containerW = Math.min(width, contentMaxWidth) - gutter * 2;
+  const mapColW = twoCol ? Math.floor((containerW - cardGap) * 0.54) : containerW;
+  const graphW = Math.max(240, mapColW - space.card * 2);
   const subjectLabel = SUBJECTS.find((s) => s.id === pickedSubject)?.label ?? 'Math';
 
   const isMath = pickedSubject === 'math';
@@ -173,6 +192,67 @@ function Skills() {
 
   const openMathSkill = (id: string) => router.push({ pathname: '/skill/[id]', params: { id } });
   const openSubjectPractice = () => router.push({ pathname: '/feed', params: { subject: pickedSubject } });
+
+  const mapCard = (
+    <Card style={styles.gap}>
+      <View style={styles.rowBetween}>
+        <View style={styles.flex}>
+          <Text variant="title">{t.learn.mapTitle}</Text>
+          <Text variant="subhead">{t.learn.mapSub(grade, subjectLabel)}</Text>
+        </View>
+        <Chip
+          label={`${t.learn.rootGap}: ${isMath ? L(SKILL_BY_ID[live.root].name) : L(rootNode?.short ?? { en: subjectLabel, fil: subjectLabel })}`}
+          kind="accent"
+        />
+      </View>
+      {isMath ? (
+        <SkillGraph mastery={mastery} root={live.root} blocked={live.blocked} width={graphW} onPress={openMathSkill} />
+      ) : (
+        <SubjectSkillGraph
+          nodes={subjectNodes}
+          mastery={subjectMastery ?? {}}
+          root={subGap.root}
+          blocked={subGap.blocked}
+          width={graphW}
+          onPress={openSubjectPractice}
+        />
+      )}
+      <View style={styles.legend}>
+        {[
+          [c.accentFaded, t.learn.legendLow],
+          [c.warning, '50%+'],
+          [c.success, t.learn.legendHigh],
+        ].map(([col, label]) => (
+          <View key={label} style={styles.legendItem}>
+            <View style={[styles.legendDot, { backgroundColor: col }]} />
+            <Text variant="caption">{label}</Text>
+          </View>
+        ))}
+      </View>
+    </Card>
+  );
+
+  const skillList = (
+    <ListGroup>
+      {isMath
+        ? sortedMath.map((s) => (
+            <ListRow
+              key={s.id}
+              title={L(s.name)}
+              value={`${Math.round(mastery[s.id] * 100)}%`}
+              onPress={() => openMathSkill(s.id)}
+            />
+          ))
+        : sortedSubjectNodes.map((n) => (
+            <ListRow
+              key={n.id}
+              title={L(n.name)}
+              value={`${Math.round((subjectMastery?.[n.id] ?? 0.3) * 100)}%`}
+              onPress={openSubjectPractice}
+            />
+          ))}
+    </ListGroup>
+  );
 
   return (
     <>
@@ -205,66 +285,21 @@ function Skills() {
         })}
       </ScrollView>
 
-      <Stagger index={0}>
-        <Card style={styles.gap}>
-          <View style={styles.rowBetween}>
-            <View style={styles.flex}>
-              <Text variant="title">{t.learn.mapTitle}</Text>
-              <Text variant="subhead">{t.learn.mapSub(grade, subjectLabel)}</Text>
-            </View>
-            <Chip
-              label={`${t.learn.rootGap}: ${isMath ? L(SKILL_BY_ID[live.root].name) : L(rootNode?.short ?? { en: subjectLabel, fil: subjectLabel })}`}
-              kind="accent"
-            />
-          </View>
-          {isMath ? (
-            <SkillGraph mastery={mastery} root={live.root} blocked={live.blocked} width={graphW} onPress={openMathSkill} />
-          ) : (
-            <SubjectSkillGraph
-              nodes={subjectNodes}
-              mastery={subjectMastery ?? {}}
-              root={subGap.root}
-              blocked={subGap.blocked}
-              width={graphW}
-              onPress={openSubjectPractice}
-            />
-          )}
-          <View style={styles.legend}>
-            {[
-              [c.accentFaded, t.learn.legendLow],
-              [c.warning, '50%+'],
-              [c.success, t.learn.legendHigh],
-            ].map(([col, label]) => (
-              <View key={label} style={styles.legendItem}>
-                <View style={[styles.legendDot, { backgroundColor: col }]} />
-                <Text variant="caption">{label}</Text>
-              </View>
-            ))}
-          </View>
-        </Card>
-      </Stagger>
-
-      <Stagger index={1}>
-        <ListGroup>
-          {isMath
-            ? sortedMath.map((s) => (
-                <ListRow
-                  key={s.id}
-                  title={L(s.name)}
-                  value={`${Math.round(mastery[s.id] * 100)}%`}
-                  onPress={() => openMathSkill(s.id)}
-                />
-              ))
-            : sortedSubjectNodes.map((n) => (
-                <ListRow
-                  key={n.id}
-                  title={L(n.name)}
-                  value={`${Math.round((subjectMastery?.[n.id] ?? 0.3) * 100)}%`}
-                  onPress={openSubjectPractice}
-                />
-              ))}
-        </ListGroup>
-      </Stagger>
+      {twoCol ? (
+        <View style={[styles.skillsTwoCol, { gap: cardGap }]}>
+          <Stagger index={0} style={styles.skillsMapCol}>
+            {mapCard}
+          </Stagger>
+          <Stagger index={1} style={styles.skillsListCol}>
+            {skillList}
+          </Stagger>
+        </View>
+      ) : (
+        <>
+          <Stagger index={0}>{mapCard}</Stagger>
+          <Stagger index={1}>{skillList}</Stagger>
+        </>
+      )}
     </>
   );
 }
@@ -303,4 +338,12 @@ const styles = StyleSheet.create({
   legend: { flexDirection: 'row', justifyContent: 'center', gap: 16 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legendDot: { width: 10, height: 10, borderRadius: 5 },
+  subjectGrid: { flexDirection: 'row', flexWrap: 'wrap' },
+  subjectCard: { flexDirection: 'row', alignItems: 'center', gap: 16 },
+  subjectCardTablet: { flexBasis: '48%', flexGrow: 1 },
+  subjectBadge: { width: 48, height: 48, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  subjectCopy: { flex: 1, gap: 4 },
+  skillsTwoCol: { flexDirection: 'row', alignItems: 'flex-start' },
+  skillsMapCol: { flex: 1.15 },
+  skillsListCol: { flex: 1 },
 });

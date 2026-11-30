@@ -12,6 +12,7 @@ import Animated, {
 import { Paty } from '@/components/mascot/Paty';
 import { Text } from '@/components/ui';
 import { ease, useReducedMotion } from '@/design/motion';
+import { useLayout } from '@/hooks/useLayout';
 import { useSession } from '@/store/useSession';
 
 const SPLASH_BG = '#FDF1E2';
@@ -49,6 +50,11 @@ export function SplashTransition({
   fontsReady?: boolean;
 }) {
   const reduced = useReducedMotion();
+  const { width, height, isLargeTablet, isLandscape, motionScale } = useLayout();
+  const patySize =
+    height < 520 ? Math.max(108, Math.round(height * 0.28)) : isLargeTablet ? 168 : PATY_SIZE;
+  const brandTop = Math.round(height / 2 + patySize / 2 + (isLandscape ? 14 : 20));
+  const exitLift = Math.round(-36 * motionScale);
   const [runId, setRunId] = useState(0);
   const [done, setDone] = useState(false);
   const [exitingUI, setExitingUI] = useState(false);
@@ -141,13 +147,13 @@ export function SplashTransition({
         exitTimer.current = setTimeout(() => setDone(true), 160);
         return;
       }
-      mascotY.set(withTiming(-36, { duration: 360, easing: ease.inOut }));
+      mascotY.set(withTiming(exitLift, { duration: 360, easing: ease.inOut }));
       mascotScale.set(withTiming(0.9, { duration: 360, easing: ease.inOut }));
       wordOpacity.set(withTiming(0, { duration: 180, easing: ease.out }));
       bgOpacity.set(withDelay(80, withTiming(0, { duration: 320, easing: ease.outStrong })));
       exitTimer.current = setTimeout(() => setDone(true), 420);
     },
-    [reduced, bgOpacity, mascotScale, mascotY, wordOpacity],
+    [reduced, exitLift, bgOpacity, mascotScale, mascotY, wordOpacity],
   );
 
   useEffect(() => {
@@ -180,16 +186,16 @@ export function SplashTransition({
       style={[styles.overlay, rootStyle]}
     >
       <Pressable
-        style={styles.center}
+        style={[styles.center, { width, height }]}
         onPress={handleSkip}
         accessibilityRole="button"
         accessibilityLabel="Skip intro"
       >
         <Animated.View style={patyStyle}>
-          <Paty expression="waving" size={PATY_SIZE} alive interactive={false} />
+          <Paty expression="waving" size={patySize} alive interactive={false} />
         </Animated.View>
         {fontsReady ? (
-          <Animated.View style={[styles.brand, labelStyle]} pointerEvents="none">
+          <Animated.View style={[styles.brand, { top: brandTop }, labelStyle]} pointerEvents="none">
             <Text variant="largeTitle" color={BRAND_INK} align="center">
               LearnShift
             </Text>
@@ -216,15 +222,13 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   center: {
-    width: '100%',
-    height: '100%',
     alignItems: 'center',
     justifyContent: 'center',
   },
   brand: {
     position: 'absolute',
-    top: '50%',
-    marginTop: 86,
+    left: 24,
+    right: 24,
     gap: 4,
     alignItems: 'center',
   },

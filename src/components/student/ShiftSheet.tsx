@@ -6,6 +6,7 @@ import { router } from 'expo-router';
 import { FeatureTile } from '@/components/ui';
 import { ease, timing, useReducedMotion } from '@/design/motion';
 import { space } from '@/design/tokens';
+import { useLayout } from '@/hooks/useLayout';
 import { useLive } from '@/hooks/useLive';
 import { useT } from '@/i18n/useT';
 
@@ -17,6 +18,7 @@ function ShiftTileMotion({
   visible,
   openDelayMs,
   exitMs,
+  rise,
   style,
   children,
 }: {
@@ -24,6 +26,7 @@ function ShiftTileMotion({
   visible: boolean;
   openDelayMs: number;
   exitMs: number;
+  rise: number;
   style: StyleProp<ViewStyle>;
   children: ReactNode;
 }) {
@@ -49,7 +52,7 @@ function ShiftTileMotion({
 
   const anim = useAnimatedStyle(() => ({
     opacity: p.get(),
-    transform: [{ translateY: reduced ? 0 : (1 - p.get()) * 8 }],
+    transform: [{ translateY: reduced ? 0 : (1 - p.get()) * rise }],
   }));
 
   return <Animated.View style={[style, anim]}>{children}</Animated.View>;
@@ -69,6 +72,8 @@ export function ShiftSheetContent({
 }) {
   const t = useT();
   const live = useLive();
+  const { cardGap, motionScale } = useLayout();
+  const rise = Math.round(8 * motionScale);
 
   const go = (href: Parameters<typeof router.push>[0]) => {
     onClose();
@@ -78,9 +83,9 @@ export function ShiftSheetContent({
   let idx = 0;
 
   return (
-    <View style={styles.grid}>
+    <View style={[styles.grid, { gap: cardGap }]}>
       {live.risk.lateNight ? (
-        <ShiftTileMotion index={idx++} visible={visible} openDelayMs={openDelayMs} exitMs={exitMs} style={styles.wide}>
+        <ShiftTileMotion index={idx++} visible={visible} openDelayMs={openDelayMs} exitMs={exitMs} rise={rise} style={styles.wide}>
           <FeatureTile
             title={t.shift.windTitle}
             status={t.shift.windSub}
@@ -90,7 +95,7 @@ export function ShiftSheetContent({
           />
         </ShiftTileMotion>
       ) : (
-        <ShiftTileMotion index={idx++} visible={visible} openDelayMs={openDelayMs} exitMs={exitMs} style={styles.wide}>
+        <ShiftTileMotion index={idx++} visible={visible} openDelayMs={openDelayMs} exitMs={exitMs} rise={rise} style={styles.wide}>
           <FeatureTile
             title={t.shift.breakTitle}
             status={t.shift.breakSub}
@@ -100,7 +105,7 @@ export function ShiftSheetContent({
           />
         </ShiftTileMotion>
       )}
-      <ShiftTileMotion index={idx++} visible={visible} openDelayMs={openDelayMs} exitMs={exitMs} style={styles.tile}>
+      <ShiftTileMotion index={idx++} visible={visible} openDelayMs={openDelayMs} exitMs={exitMs} rise={rise} style={styles.tile}>
         <FeatureTile
           title={t.shift.feedTitle}
           status={t.shift.feedSub}
@@ -108,7 +113,7 @@ export function ShiftSheetContent({
           art={<DeckArt />}
         />
       </ShiftTileMotion>
-      <ShiftTileMotion index={idx++} visible={visible} openDelayMs={openDelayMs} exitMs={exitMs} style={styles.tile}>
+      <ShiftTileMotion index={idx++} visible={visible} openDelayMs={openDelayMs} exitMs={exitMs} rise={rise} style={styles.tile}>
         <FeatureTile
           title={t.shift.tutorTitle}
           status={t.shift.tutorSub}
@@ -116,7 +121,7 @@ export function ShiftSheetContent({
           art={<TutorArt />}
         />
       </ShiftTileMotion>
-      <ShiftTileMotion index={idx++} visible={visible} openDelayMs={openDelayMs} exitMs={exitMs} style={styles.tile}>
+      <ShiftTileMotion index={idx++} visible={visible} openDelayMs={openDelayMs} exitMs={exitMs} rise={rise} style={styles.tile}>
         <FeatureTile
           title={t.shift.focusTitle}
           status={t.shift.focusSub}
@@ -124,7 +129,7 @@ export function ShiftSheetContent({
           art={<FocusArt />}
         />
       </ShiftTileMotion>
-      <ShiftTileMotion index={idx++} visible={visible} openDelayMs={openDelayMs} exitMs={exitMs} style={styles.tile}>
+      <ShiftTileMotion index={idx++} visible={visible} openDelayMs={openDelayMs} exitMs={exitMs} rise={rise} style={styles.tile}>
         <FeatureTile
           title={t.isla.title}
           status={t.isla.how}

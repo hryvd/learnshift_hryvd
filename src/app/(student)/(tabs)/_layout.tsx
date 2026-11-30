@@ -10,6 +10,7 @@ import { BarBlurHost, BarBlurTarget, type WindowRect } from '@/components/ui/Flo
 import { useReducedMotion } from '@/design/motion';
 import { makeTabTransition } from '@/design/navigation';
 import { useTheme } from '@/design/theme';
+import { useLayout } from '@/hooks/useLayout';
 import { useT } from '@/i18n/useT';
 import { useSession } from '@/store/useSession';
 
@@ -31,6 +32,7 @@ export default function TabsLayout() {
   // so the first visit to Learn/Insights/Profile never builds screens during a fade.
   const [warmTabs, setWarmTabs] = useState(false);
   const reduced = useReducedMotion();
+  const { isTablet, motionScale } = useLayout();
   const shiftProgress = useSharedValue(0);
 
   useEffect(() => {
@@ -38,12 +40,15 @@ export default function TabsLayout() {
     return () => clearTimeout(id);
   }, []);
 
+  const recedeScale = isTablet ? 0.018 : 0.03;
+  const recedeDrop = Math.round((isTablet ? 4 : 6) * motionScale);
+
   const recede = useAnimatedStyle(() => {
     const p = Math.min(1, Math.max(0, shiftProgress.get()));
     if (reduced || p === 0) return { transform: [] as { scale: number }[] };
     // Pure GPU transform (no borderRadius/overflow clipping) to avoid per-frame redraws.
     return {
-      transform: [{ translateY: p * 6 }, { scale: 1 - p * 0.03 }],
+      transform: [{ translateY: p * recedeDrop }, { scale: 1 - p * recedeScale }],
     };
   });
 

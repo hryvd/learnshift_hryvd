@@ -6,6 +6,7 @@ import { haptic } from '@/design/haptics';
 import { useTheme } from '@/design/theme';
 import { radius, space } from '@/design/tokens';
 import { fontFor } from '@/design/typography';
+import { useLayout } from '@/hooks/useLayout';
 
 import { PressableScale } from './PressableScale';
 import { Text } from './Text';
@@ -15,12 +16,21 @@ type LargeTitleProps = {
   action?: { label: string; onPress: () => void };
   right?: ReactNode;
   style?: StyleProp<ViewStyle>;
+  /** Match the wider tablet dashboard column. */
+  wide?: boolean;
 };
 
 /** Left-aligned iOS large title with an optional accent text action. */
-export function LargeTitleHeader({ title, action, right, style }: LargeTitleProps) {
+export function LargeTitleHeader({ title, action, right, style, wide = true }: LargeTitleProps) {
+  const { contentMaxWidth, formMaxWidth, gutter } = useLayout();
   return (
-    <View style={[styles.large, style]}>
+    <View
+      style={[
+        styles.large,
+        { paddingHorizontal: gutter, maxWidth: wide ? contentMaxWidth : formMaxWidth, width: '100%', alignSelf: 'center' },
+        style,
+      ]}
+    >
       <Text variant="largeTitle" accessibilityRole="header" numberOfLines={1} style={styles.flex}>
         {title}
       </Text>
@@ -40,8 +50,9 @@ type SheetHeaderProps = {
 
 export function SheetHeader({ title, left, right, grabber = true }: SheetHeaderProps) {
   const { c } = useTheme();
+  const { formMaxWidth, gutter } = useLayout();
   return (
-    <View style={styles.sheetWrap}>
+    <View style={[styles.sheetWrap, { paddingHorizontal: gutter, maxWidth: formMaxWidth, width: '100%', alignSelf: 'center' }]}>
       {grabber ? <View style={[styles.grabber, { backgroundColor: c.textTertiary }]} /> : null}
       <View style={styles.sheet}>
         <View style={styles.side}>{left ? <TextAction label={left.label} onPress={left.onPress} muted /> : null}</View>
@@ -140,8 +151,14 @@ export function NavBar({
   right?: ReactNode;
   tone?: 'card' | 'inset' | 'glass';
 }) {
+  const { formMaxWidth, gutter } = useLayout();
   return (
-    <View style={styles.nav}>
+    <View
+      style={[
+        styles.nav,
+        { paddingHorizontal: gutter, maxWidth: formMaxWidth, width: '100%', alignSelf: 'center' },
+      ]}
+    >
       <IconButton icon={backIcon} onPress={onBack} accessibilityLabel={backLabel} tone={tone} />
       <Text variant="headline" align="center" numberOfLines={1} style={styles.flex} accessibilityRole="header">
         {title ?? ''}

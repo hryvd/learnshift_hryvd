@@ -15,6 +15,7 @@ import { Paty, type Expression } from '@/components/mascot/Paty';
 import { ease, enterAt, spring, timing, useReducedMotion } from '@/design/motion';
 import { useTheme } from '@/design/theme';
 import { radius } from '@/design/tokens';
+import { useLayout } from '@/hooks/useLayout';
 import { useT } from '@/i18n/useT';
 
 import { AnimatedNumber } from './AnimatedNumber';
@@ -138,8 +139,9 @@ export function Stagger({
   style?: StyleProp<ViewStyle>;
 }) {
   const reduced = useReducedMotion();
+  const { motionScale } = useLayout();
   return (
-    <Animated.View entering={enterAt(index, reduced)} style={style}>
+    <Animated.View entering={enterAt(index, reduced, motionScale)} style={style}>
       {children}
     </Animated.View>
   );
