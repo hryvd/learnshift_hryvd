@@ -768,12 +768,70 @@ try {
     const legRow = await rows(guardian.c.from('live_status').select('package, confidence').eq('student_id', student.id).single());
     ok(legRes.ok && legRow?.confidence === 'visible', 'ingest defaults omitted confidence to visible for older APKs', legRow);
   }
+
+  console.log('Guardian unlink needs approval; linked students need approval to delete');
+  {
+    const st = await user('student', 'Unlink Student');
+    all.push(st);
+    const g1 = await user('guardian', 'Unlink Guardian');
+    all.push(g1);
+    const g2 = await user('guardian', 'Other Guardian');
+    all.push(g2);
+    const { data: ucode } = await st.c.rpc('my_link_code');
+    const { error: lk } = await g1.c.rpc('link_student', { p_code: ucode });
+    ok(!lk, 'guardian links the student', lk);
+
+    // A student can no longer delete the link directly.
+    await st.c.from('guardian_links').delete().eq('student_id', st.id).eq('guardian_id', g1.id);
+    const stillLinked = await rows(g1.c.from('guardian_links').select('student_id').eq('student_id', st.id));
+    ok(Array.isArray(stillLinked) && stillLinked.length === 1, 'student cannot delete the guardian link directly');
+
+    // Cannot ask to unlink from a guardian who is not linked.
+    const bad = await st.c.from('account_requests').insert({ kind: 'unlink', target_id: g2.id });
+    ok(!!bad.error, 'unlink request for an unlinked guardian is refused');
+    const noTarget = await st.c.from('account_requests').insert({ kind: 'unlink' });
+    ok(!!noTarget.error, 'unlink request needs a target guardian');
+
+    const req = await st.c.from('account_requests').insert({ kind: 'unlink', target_id: g1.id }).select().single();
+    ok(!req.error && req.data?.status === 'pending', 'linked student requests an unlink', req.error);
+    const dupe = await st.c.from('account_requests').insert({ kind: 'unlink', target_id: g1.id });
+    ok(!!dupe.error, 'duplicate pending unlink request is blocked');
+    const seen = await rows(g1.c.from('account_requests').select('id').eq('id', req.data.id));
+    ok(Array.isArray(seen) && seen.length === 1, 'target guardian sees the unlink request');
+
+    // Linked student cannot delete the account without approval.
+    const delNo = await st.c.functions.invoke('delete-account', { body: {} });
+    ok(!!delNo.error, 'linked student cannot delete the account without approval');
+
+    // Another guardian cannot decide it.
+    const { error: strangerDecide } = await g2.c.rpc('decide_account_request', { p_id: req.data.id, p_approve: true });
+    ok(!!strangerDecide, 'a guardian who is not the target cannot decide it');
+
+    // Decline keeps the link.
+    const { error: decErr } = await g1.c.rpc('decide_account_request', { p_id: req.data.id, p_approve: false });
+    const afterDecline = await rows(g1.c.from('guardian_links').select('student_id').eq('student_id', st.id));
+    ok(!decErr && afterDecline.length === 1, 'declining leaves the student linked', decErr);
+
+    // Student can cancel a pending request.
+    const req2 = await st.c.from('account_requests').insert({ kind: 'unlink', target_id: g1.id }).select().single();
+    const { data: cancelled } = await st.c.rpc('cancel_account_request', { p_id: req2.data?.id });
+    ok(cancelled?.status === 'cancelled', 'student cancels a pending unlink request', cancelled);
+
+    // Approve removes the link.
+    const req3 = await st.c.from('account_requests').insert({ kind: 'unlink', target_id: g1.id }).select().single();
+    const { error: appErr } = await g1.c.rpc('decide_account_request', { p_id: req3.data?.id, p_approve: true });
+    const afterApprove = await rows(g1.c.from('guardian_links').select('student_id').eq('student_id', st.id));
+    ok(!appErr && afterApprove.length === 0, 'approving removes the link', appErr);
+    const stLinks = await rows(st.c.from('guardian_links').select('guardian_id').eq('student_id', st.id));
+    ok(Array.isArray(stLinks) && stLinks.length === 0, 'student no longer has a guardian');
+  }
 } catch (e) {
   failed++;
   console.log('  ✗ crashed:', e.message);
 } finally {
   console.log('Cleanup');
-  for (const u of all) {
+  // Newest first: guardians go before the students they are linked to (a linked student needs approval to delete).
+  for (const u of [...all].reverse()) {
     // The busiest test account sometimes needs a second try (first call times out on its many rows).
     let { error } = await u.c.functions.invoke('delete-account', { body: {} });
     if (error) ({ error } = await u.c.functions.invoke('delete-account', { body: {} }));

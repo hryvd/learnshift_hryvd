@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } from 'react-native-reanimated';
@@ -14,6 +14,7 @@ import { useTheme } from '@/design/theme';
 import { TEACHER_APP_NAME } from '@/lib/config';
 import * as api from '@/services/backend/api';
 import { waitForProfile } from '@/store/useAuth';
+import { KeyboardAwareScrollView } from '@/components/ui/Keyboard';
 
 type Mode = 'signin' | 'signup';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -31,7 +32,7 @@ export function TeacherAuth() {
   return (
     <View style={[styles.root, { backgroundColor: c.bg }]}>
       {split ? <BrandPanel /> : null}
-      <ScrollView style={styles.flex} contentContainerStyle={styles.formWrap} keyboardShouldPersistTaps="handled">
+      <KeyboardAwareScrollView bottomOffset={24} style={styles.flex} contentContainerStyle={styles.formWrap} keyboardShouldPersistTaps="handled">
         {!split ? (
           <Rise style={styles.compactBrand}>
             <Paty expression="waving" size={64} />
@@ -39,7 +40,7 @@ export function TeacherAuth() {
           </Rise>
         ) : null}
         <AuthCard mode={mode} setMode={setMode} />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </View>
   );
 }

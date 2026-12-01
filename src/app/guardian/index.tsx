@@ -1,9 +1,7 @@
 import { useState } from 'react';
 import {
-  KeyboardAvoidingView,
   Platform,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   useWindowDimensions,
   View,
@@ -94,6 +92,7 @@ import {
 import { todayKey, useAppStore, type AccountRequest, type TimeRequest } from '@/store/useAppStore';
 import { useSocial } from '@/services/backend/social';
 import { useAuth } from '@/store/useAuth';
+import { KeyboardAwareScrollView } from '@/components/ui/Keyboard';
 
 const HOURS = Array.from({ length: 12 }, (_, i) => String(i + 1));
 const MINUTES = Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, '0'));
@@ -554,11 +553,10 @@ function Layout({ v, error, pending }: { v: GView | null; error?: string | null;
   );
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    <View
       style={[styles.root, { backgroundColor: c.bg, paddingTop: insets.top }]}
     >
-      <ScrollView
+      <KeyboardAwareScrollView bottomOffset={24}
         contentContainerStyle={[styles.body, { maxWidth: wide ? 1100 : pageMaxWidth, paddingBottom: insets.bottom + 40 }]}
         keyboardShouldPersistTaps="handled"
         refreshControl={
@@ -582,7 +580,7 @@ function Layout({ v, error, pending }: { v: GView | null; error?: string | null;
         ) : null}
         {error ? <Notice text={error} /> : null}
         {body}
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       <BedtimeWheelSheet
         sheet={bedtimeSheet}
@@ -606,7 +604,7 @@ function Layout({ v, error, pending }: { v: GView | null; error?: string | null;
       />
 
       <ConfirmDangerSheet sheet={dangerSheet} onClose={() => setDangerSheet((prev) => ({ ...prev, open: false }))} />
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -751,7 +749,7 @@ function Content({
 
   const selectedChildId = useGuardian((s) => s.selected) ?? '';
   const selectedChildName = useGuardian((s) => s.children.find((ch) => ch.id === s.selected)?.name ?? v.childName);
-  const visibleAccountReqs = v.accountRequests.filter((r) => r.status !== 'completed');
+  const visibleAccountReqs = v.accountRequests.filter((r) => r.status !== 'completed' && r.status !== 'cancelled');
 
   const side = (
     <View style={styles.col}>
@@ -764,6 +762,7 @@ function Content({
           const d = new Date(ar.at);
           const when = `${t.days.long[d.getDay()]} · ${formatClock(d.getHours() * 60 + d.getMinutes())}`;
           const isDelete = ar.kind === 'delete_account';
+          const isUnlink = ar.kind === 'unlink';
           return (
             <View key={ar.id} style={[styles.request, { backgroundColor: c.inset }]}>
               <View style={styles.reqHead}>
@@ -775,7 +774,7 @@ function Content({
                   )}
                 </View>
                 <View style={styles.flex}>
-                  <Text variant="headline">{isDelete ? g.deleteReqTitle : g.signOutReqTitle}</Text>
+                  <Text variant="headline">{isDelete ? g.deleteReqTitle : isUnlink ? g.unlinkReqTitle : g.signOutReqTitle}</Text>
                   <Text variant="caption">{g.requestSub(v.childName, when)}</Text>
                 </View>
                 {ar.status !== 'pending' ? (
@@ -790,10 +789,15 @@ function Content({
                   {g.deleteReqWarn}
                 </Text>
               ) : null}
+              {isUnlink && ar.status === 'pending' ? (
+                <Text variant="caption" color="textSecondary">
+                  {g.unlinkReqWarn(v.childName)}
+                </Text>
+              ) : null}
               {ar.status === 'pending' ? (
                 <View style={styles.row}>
                   <PillButton
-                    label={isDelete ? g.approveRemove : g.approve}
+                    label={isDelete ? g.approveRemove : isUnlink ? g.approveUnlink : g.approve}
                     kind={isDelete ? 'destructive' : 'primary'}
                     style={styles.flex}
                     block

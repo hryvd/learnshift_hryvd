@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useState, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Redirect, router } from 'expo-router';
 import Animated, { useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -57,6 +57,7 @@ import { flushStudent } from '@/services/backend/sync';
 import { askNotifications, registerForPush } from '@/services/notifications';
 import { useAppStore, type Lang, type Role } from '@/store/useAppStore';
 import { useAuth, waitForProfile } from '@/store/useAuth';
+import { KeyboardAwareScrollView } from '@/components/ui/Keyboard';
 
 type Step =
   | 'welcome'
@@ -180,9 +181,7 @@ function Onboarding() {
   const canBack = i > 0 && !(status === 'signedIn' && NO_BACK_FROM.includes(step)) && flow[0] !== 'link';
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 24}
+    <View
       style={[styles.root, { backgroundColor: c.bg, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 16 }]}
     >
       <Backdrop glowY={step === 'welcome' ? 0.36 : 0.12} />
@@ -215,7 +214,7 @@ function Onboarding() {
           finish={finish}
         />
       </Page>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -322,7 +321,7 @@ function Shell({
   }
   return (
     <View style={styles.flex}>
-      <ScrollView
+      <KeyboardAwareScrollView bottomOffset={24}
         contentContainerStyle={styles.shell}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
@@ -334,7 +333,7 @@ function Shell({
           </Text>
         ) : null}
         <View style={styles.content}>{children}</View>
-      </ScrollView>
+      </KeyboardAwareScrollView>
       {footer ? <View style={styles.footer}>{footer}</View> : null}
     </View>
   );

@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Platform, StyleSheet, View } from 'react-native';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ChalkboardTeacher, HouseLine, SignOut, Trash } from '@/components/ui/icons';
+import { ChalkboardTeacher, SignOut, Trash } from '@/components/ui/icons';
 
 import { AccountManageSection } from '@/components/account/AccountManageSection';
 import { DeleteAccountSheet } from '@/components/account/DeleteAccountSheet';
+import { GuardianLinkRow } from '@/components/account/GuardianLinkRow';
 import { PatyAvatar } from '@/components/mascot/Paty';
 import { Card, IconButton, ListGroup, ListRow, Notice, PillButton, SheetHeader, Text, TextField } from '@/components/ui';
 import { haptic } from '@/design/haptics';
@@ -19,6 +20,7 @@ import { pullStudent } from '@/services/backend/sync';
 import { forgetDevice } from '@/services/monitor';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuth } from '@/store/useAuth';
+import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from '@/components/ui/Keyboard';
 
 /** Student account: family link, class, phone setup, sign out, delete. */
 export default function Account() {
@@ -32,7 +34,7 @@ export default function Account() {
   const accountRequests = useAppStore((s) => s.accountRequests);
   const classes = useAppStore((s) => s.classes);
   const { section } = useLocalSearchParams<{ section?: string }>();
-  const scrollRef = useRef<ComponentRef<typeof ScrollView>>(null);
+  const scrollRef = useRef<KeyboardAwareScrollViewRef>(null);
   const classYRef = useRef<number | null>(null);
   const hasGuardian = guardians.length > 0;
   const pendingSignOut = accountRequests.find((r) => r.kind === 'sign_out' && r.status === 'pending');
@@ -46,7 +48,6 @@ export default function Account() {
   const [error, setError] = useState<string | null>(null);
   const [info, setInfo] = useState<string | null>(null);
   const [deleteOpen, setDeleteOpen] = useState(false);
-  const [confirmUnlink, setConfirmUnlink] = useState<string | null>(null);
 
   useEffect(() => {
     if (IS_PITCH || profile?.role !== 'student') return;
@@ -120,6 +121,31 @@ export default function Account() {
     router.replace('/onboarding');
   };
 
+  const pendingUnlinkFor = (guardianId: string) =>
+    accountRequests.find((r) => r.kind === 'unlink' && r.status === 'pending' && r.targetId === guardianId);
+
+  const requestUnlink = (guardianId: string, name: string) =>
+    run(async () => {
+      if (pendingUnlinkFor(guardianId)) return;
+      const req = await api.requestUnlink(guardianId);
+      const cur = useAppStore.getState();
+      cur.hydrate({
+        accountRequests: [
+          { id: req.id, at: req.created_at, kind: req.kind, status: req.status, targetId: req.target_id },
+          ...cur.accountRequests.filter((x) => x.id !== req.id),
+        ],
+      });
+      setInfo(t.acct.unlinkSent(name));
+      haptic.success();
+    });
+
+  const cancelUnlink = (id: string) =>
+    run(async () => {
+      const cur = useAppStore.getState();
+      cur.resolveAccountRequest(id, 'cancelled');
+      await api.cancelAccountRequest(id);
+    });
+
   /** Runs from the delete sheet; throws so the sheet can show the error. */
   const deleteAccount = async () => {
     setError(null);
@@ -146,20 +172,17 @@ export default function Account() {
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      keyboardVerticalOffset={Platform.OS === 'ios' ? 0 : 24}
+    <View
       style={[styles.root, { backgroundColor: c.bg, paddingTop: Platform.OS === 'android' ? insets.top : 0 }]}
     >
       <SheetHeader title="Account" right={{ label: t.common.done, onPress: () => router.back() }} />
-      <ScrollView
+      <KeyboardAwareScrollView bottomOffset={24}
         ref={scrollRef}
         contentContainerStyle={[
           styles.body,
           { paddingHorizontal: gutter, maxWidth: formMaxWidth, paddingBottom: insets.bottom + 48 },
         ]}
         keyboardShouldPersistTaps="handled"
-        automaticallyAdjustKeyboardInsets
         showsVerticalScrollIndicator={false}
       >
         <Card style={styles.me}>
@@ -184,38 +207,33 @@ export default function Account() {
         </Text>
         {guardians.length ? (
           <ListGroup>
-            {guardians.map((g) => (
-              <ListRow
-                key={g.id}
-                title={g.name}
-                icon={<HouseLine size={20} weight="fill" color={c.success} />}
-                value={confirmUnlink === g.id ? '' : t.profile.linked}
-                chevron={false}
-                right={
-                  confirmUnlink === g.id ? (
-                    <PillButton
-                      label={t.common.continue}
-                      kind="destructive"
-                      size="sm"
-                      accessibilityLabel={`Confirm unlink ${g.name}`}
-                      onPress={() => {
-                        setConfirmUnlink(null);
-                        run(() => api.unlink(g.id, profile.id));
-                      }}
-                    />
-                  ) : (
-                    <IconButton
-                      kind="close"
-                      tone="inset"
-                      size={32}
-                      accessibilityLabel={`Unlink ${g.name}`}
-                      onPress={() => setConfirmUnlink(g.id)}
-                    />
-                  )
-                }
-              />
-            ))}
+            {guardians.map((g) => {
+              const pending = pendingUnlinkFor(g.id);
+              const latest = accountRequests.find((r) => r.kind === 'unlink' && r.targetId === g.id);
+              const declined = !pending && latest?.status === 'declined';
+              return (
+                <GuardianLinkRow
+                  key={g.id}
+                  name={g.name}
+                  status={pending ? t.acct.unlinkPending : declined ? t.acct.unlinkDeclined(g.name) : t.profile.linked}
+                  action={
+                    pending
+                      ? {
+                          label: t.acct.unlinkCancel,
+                          busy,
+                          onPress: () => cancelUnlink(pending.id),
+                        }
+                      : { label: t.acct.unlinkReq, busy, onPress: () => requestUnlink(g.id, g.name) }
+                  }
+                />
+              );
+            })}
           </ListGroup>
+        ) : null}
+        {hasGuardian ? (
+          <Text variant="caption" color="textSecondary" style={styles.unlinkNote}>
+            {t.acct.unlinkNote}
+          </Text>
         ) : null}
         <Card style={styles.gap}>
           <Text variant="subhead">{t.acct.linkSub}</Text>
@@ -316,7 +334,7 @@ export default function Account() {
             onPress={() => setDeleteOpen(true)}
           />
         </ListGroup>
-      </ScrollView>
+      </KeyboardAwareScrollView>
       <DeleteAccountSheet
         visible={deleteOpen}
         onClose={() => setDeleteOpen(false)}
@@ -325,7 +343,7 @@ export default function Account() {
         request={hasGuardian ? { guardianName, pending: !!pendingDelete } : undefined}
         onConfirm={deleteAccount}
       />
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
@@ -337,6 +355,7 @@ const styles = StyleSheet.create({
   me: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   gap: { gap: 12, alignItems: 'stretch' },
   label: { marginTop: 14, paddingHorizontal: 4 },
+  unlinkNote: { paddingHorizontal: 4 },
   code: { flexDirection: 'row', gap: 6, alignSelf: 'center' },
   codeBox: { width: 40, height: 52, borderRadius: radius.sm, alignItems: 'center', justifyContent: 'center' },
   codeGap: { marginLeft: 10 },

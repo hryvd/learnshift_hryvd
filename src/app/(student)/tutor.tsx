@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,6 +18,7 @@ import { IS_PITCH } from '@/lib/config';
 import { chat as askTutor, explain } from '@/services/ai/liveTutor';
 import type { TutorAnswer, TutorVariant } from '@/services/types';
 import { useAppStore, type Lang } from '@/store/useAppStore';
+import { KeyboardAvoidingView } from '@/components/ui/Keyboard';
 
 export default function TutorSheet() {
   const { c } = useTheme();
@@ -76,7 +77,6 @@ export default function TutorSheet() {
   return (
     <KeyboardAvoidingView
       style={[styles.root, { backgroundColor: c.bg }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <SheetHeader title={t.tutor.title} right={{ label: t.common.done, onPress: () => router.back() }} />
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">

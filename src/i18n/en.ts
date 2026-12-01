@@ -802,6 +802,13 @@ const en = {
     delReqPending: 'Remove-account request pending guardian approval',
     delReqSent: (g: string) => `Sent a remove-account request to ${g || 'your guardian'}.`,
     delReqDeclined: 'Your guardian declined the remove-account request.',
+    unlinkReq: 'Request unlink',
+    unlinkPending: 'Waiting for approval',
+    unlinkCancel: 'Cancel request',
+    unlinkNote: 'Only your guardian can approve unlinking your account.',
+    unlinkSent: (g: string) => `Sent an unlink request to ${g || 'your guardian'}.`,
+    unlinkDeclined: (g: string) => `${g || 'Your guardian'} declined the unlink request.`,
+    unlinkApproved: 'You are no longer linked.',
     signedInAs: (e: string) => `Signed in as ${e}`,
     linkTitle: 'Link a guardian',
     linkSub:

@@ -6,11 +6,12 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withSpring,
+  withTiming,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { haptic } from '@/design/haptics';
-import { spring, useReducedMotion } from '@/design/motion';
+import { ease, spring, useReducedMotion } from '@/design/motion';
 import { useTheme } from '@/design/theme';
 import { radius } from '@/design/tokens';
 import { FONT_MAIN, fontFor } from '@/design/typography';
@@ -295,6 +296,13 @@ export function CenterPlusButton({
   const plusStyle = useAnimatedStyle(() => ({
     transform: [{ rotate: `${r.get() * 45}deg` }, { scale: 1 + r.get() * 0.06 }],
   }));
+  // Hidden while the morph card owns the surface (instant), then fades back in as the
+  // card lands on it, so the hand-off never pops.
+  const reveal = useSharedValue(hidden ? 0 : 1);
+  useEffect(() => {
+    reveal.set(hidden ? 0 : reduced ? 1 : withTiming(1, { duration: 160, easing: ease.out }));
+  }, [hidden, reduced, reveal]);
+  const revealStyle = useAnimatedStyle(() => ({ opacity: reveal.get() }));
 
   const handlePress = () => {
     if (onMeasure && btnRef.current) {
@@ -309,7 +317,8 @@ export function CenterPlusButton({
 
   return (
     <View style={[styles.slot, { height: barH }]} pointerEvents={hidden ? 'none' : 'box-none'}>
-      <View ref={btnRef} collapsable={false} style={hidden ? styles.hiddenCenter : undefined}>
+      <View ref={btnRef} collapsable={false}>
+        <Animated.View style={revealStyle}>
         <PressableScale
           onPress={handlePress}
           disabled={hidden}
@@ -333,6 +342,7 @@ export function CenterPlusButton({
             </RNText>
           </Animated.View>
         </PressableScale>
+        </Animated.View>
       </View>
     </View>
   );
@@ -354,7 +364,6 @@ const styles = StyleSheet.create({
   round: { borderRadius: radius.card },
   clip: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: radius.card, overflow: 'hidden' },
   slot: { flex: 1, height: BAR_HEIGHT, alignItems: 'center', justifyContent: 'center', gap: LABEL_GAP },
-  hiddenCenter: { opacity: 0 },
   label: { fontSize: 10, lineHeight: LABEL_LINE },
   labelTablet: { fontSize: 11.5, lineHeight: 14 },
   center: {

@@ -277,6 +277,7 @@ export async function pullStudent(userId: string) {
       at: r.created_at,
       kind: r.kind,
       status: r.status,
+      targetId: r.target_id ?? null,
     }));
 
   if (usage.data) {

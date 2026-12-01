@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -45,6 +45,7 @@ import {
   useSocial,
 } from '@/services/backend/social';
 import { useAuth } from '@/store/useAuth';
+import { KeyboardAvoidingView } from '@/components/ui/Keyboard';
 
 type DrawerTab = 'stickers' | 'phrases' | null;
 // Stable fallback: a fresh [] from a zustand selector re-renders forever (React #185) before messages load.
@@ -196,7 +197,6 @@ export default function ChatScreen() {
   return (
     <KeyboardAvoidingView
       style={[styles.root, { backgroundColor: c.bg, paddingTop: insets.top }]}
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
       <NavBar
         title={conv?.title ?? t.friends.chats}

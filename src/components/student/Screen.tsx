@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { RefreshControl, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useFloatingBar } from '@/components/ui/FloatingBar';
 import { useTheme } from '@/design/theme';
 import { useLayout } from '@/hooks/useLayout';
+import { KeyboardAwareScrollView } from '@/components/ui/Keyboard';
 
 /** Space the floating tab bar takes at the bottom of a tab screen. */
 export function useTabInset(): number {
@@ -64,12 +65,12 @@ export function Screen({
     <View style={[styles.root, { backgroundColor: c.bg, paddingTop: sheet ? 0 : insets.top }]}>
       {header}
       {scroll ? (
-        <ScrollView
+        <KeyboardAwareScrollView
+          bottomOffset={24}
           style={styles.root}
           contentContainerStyle={columnStyle}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
-          automaticallyAdjustKeyboardInsets
           refreshControl={
             onRefresh ? (
               <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={c.accent} colors={[c.accent]} />
@@ -77,7 +78,7 @@ export function Screen({
           }
         >
           {children}
-        </ScrollView>
+        </KeyboardAwareScrollView>
       ) : (
         <View style={[styles.root, columnStyle]}>{children}</View>
       )}

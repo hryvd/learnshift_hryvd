@@ -114,8 +114,15 @@ serve(async (req) => {
       if (!r || r.student_id !== user.id) throw new HttpError(404, 'Request not found');
       const { name } = await nameOf(user.id);
       const isDelete = r.kind === 'delete_account';
-      const sent = await pushTo(await guardiansOf(user.id), {
-        title: isDelete ? `${name} requested to remove their account` : `${name} requested to sign out`,
+      const isUnlink = r.kind === 'unlink';
+      // An unlink request goes only to the guardian being unlinked.
+      const recipients = isUnlink ? (r.target_id ? [r.target_id as string] : []) : await guardiansOf(user.id);
+      const sent = await pushTo(recipients, {
+        title: isUnlink
+          ? `${name} asked to unlink from you`
+          : isDelete
+            ? `${name} requested to remove their account`
+            : `${name} requested to sign out`,
         body: 'Open LearnShift to approve or decline.',
         data: { url: '/guardian', accountRequestId: r.id },
       });
@@ -128,8 +135,17 @@ serve(async (req) => {
       const { lang } = await nameOf(r.student_id);
       const approved = r.status === 'approved';
       const isDelete = r.kind === 'delete_account';
+      const isUnlink = r.kind === 'unlink';
       const sent = await pushTo([r.student_id], {
-        title: approved
+        title: isUnlink
+          ? approved
+            ? lang === 'fil'
+              ? `Pinayagan ni ${name} ang pag-unlink`
+              : `${name} approved unlinking`
+            : lang === 'fil'
+              ? `Hindi pinayagan ni ${name} ang pag-unlink`
+              : `${name} declined the unlink request`
+          : approved
           ? lang === 'fil'
             ? isDelete
               ? `Pinayagan ni ${name} ang pagbura ng account`
@@ -144,7 +160,15 @@ serve(async (req) => {
             : isDelete
               ? `${name} declined the remove-account request`
               : `${name} declined the sign-out request`,
-        body: approved
+        body: isUnlink
+          ? approved
+            ? lang === 'fil'
+              ? 'Hindi ka na naka-link sa guardian na ito.'
+              : 'You are no longer linked to this guardian.'
+            : lang === 'fil'
+              ? 'Mananatiling naka-link ang account mo.'
+              : 'Your account stays linked.'
+          : approved
           ? lang === 'fil'
             ? 'Buksan ang LearnShift para magpatuloy.'
             : 'Open LearnShift to continue.'

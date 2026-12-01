@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { Paty } from '@/components/mascot/Paty';
@@ -8,6 +8,7 @@ import { useTheme } from '@/design/theme';
 import { space } from '@/design/tokens';
 import { supabase } from '@/lib/supabase';
 import * as api from '@/services/backend/api';
+import { KeyboardAwareScrollView } from '@/components/ui/Keyboard';
 
 type Phase = 'checking' | 'ready' | 'invalid' | 'saving' | 'done';
 
@@ -74,7 +75,7 @@ export default function ResetPassword() {
   };
 
   return (
-    <ScrollView style={{ backgroundColor: c.bg }} contentContainerStyle={styles.body}>
+    <KeyboardAwareScrollView bottomOffset={24} style={{ backgroundColor: c.bg }} contentContainerStyle={styles.body}>
       <Card style={styles.card}>
         <View style={styles.head}>
           <Paty expression={phase === 'done' ? 'proud' : 'curious'} size={64} />
@@ -136,7 +137,7 @@ export default function ResetPassword() {
           </>
         ) : null}
       </Card>
-    </ScrollView>
+    </KeyboardAwareScrollView>
   );
 }
 

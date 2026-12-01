@@ -812,6 +812,13 @@ const fil: Strings = {
     delReqPending: 'Naghihintay ng pahintulot ng guardian para burahin ang account',
     delReqSent: (g: string) => `Naipadala kay ${g || 'guardian mo'} ang hiling na burahin ang account.`,
     delReqDeclined: 'Tinanggihan ng guardian mo ang hiling na burahin ang account.',
+    unlinkReq: 'Humiling na i-unlink',
+    unlinkPending: 'Naghihintay ng pahintulot',
+    unlinkCancel: 'Bawiin ang hiling',
+    unlinkNote: 'Ang guardian mo lang ang makakapayag na i-unlink ang account mo.',
+    unlinkSent: (g: string) => `Naipadala kay ${g || 'guardian mo'} ang hiling na i-unlink.`,
+    unlinkDeclined: (g: string) => `Tinanggihan ni ${g || 'guardian mo'} ang hiling na i-unlink.`,
+    unlinkApproved: 'Hindi ka na naka-link.',
     signedInAs: (e: string) => `Naka-sign in bilang ${e}`,
     linkTitle: 'I-link ang guardian',
     linkSub:
