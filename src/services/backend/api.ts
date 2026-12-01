@@ -434,6 +434,30 @@ export async function requestAccountAction(kind: 'sign_out' | 'delete_account') 
   return data as { id: string; created_at: string; kind: 'sign_out' | 'delete_account'; status: 'pending' };
 }
 
+/** A linked student asks one guardian to unlink; the link is removed only when that guardian approves. */
+export async function requestUnlink(guardianId: string) {
+  const { data, error } = await supabase
+    .from('account_requests')
+    .insert({ kind: 'unlink', target_id: guardianId })
+    .select()
+    .single();
+  if (error) fail(error);
+  notify({ type: 'account_request', id: data.id });
+  return data as {
+    id: string;
+    created_at: string;
+    kind: 'unlink';
+    status: 'pending';
+    target_id: string;
+  };
+}
+
+export async function cancelAccountRequest(id: string) {
+  const { data, error } = await supabase.rpc('cancel_account_request', { p_id: id });
+  if (error) fail(error);
+  return data;
+}
+
 export async function decideAccountRequest(id: string, approve: boolean) {
   const { data, error } = await supabase.rpc('decide_account_request', { p_id: id, p_approve: approve });
   if (error) fail(error);

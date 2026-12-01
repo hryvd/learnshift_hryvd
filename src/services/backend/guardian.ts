@@ -264,6 +264,7 @@ async function fetchChild(id: string) {
       at: r.created_at,
       kind: r.kind,
       status: r.status,
+      targetId: r.target_id ?? null,
     })),
     controls: {
       lockEnabled: c?.lock_enabled ?? false,

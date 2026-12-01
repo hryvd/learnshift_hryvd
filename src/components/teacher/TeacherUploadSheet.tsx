@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
-  KeyboardAvoidingView,
   Platform,
   Pressable,
   ScrollView,
@@ -44,6 +43,7 @@ import {
   validateSourceFile,
 } from '@/services/teacher/uploadSource';
 import { useAppStore } from '@/store/useAppStore';
+import { KeyboardAvoidingView } from '@/components/ui/Keyboard';
 
 /**
  * Mobile Teacher Upload Sheet:
@@ -406,7 +406,6 @@ export function TeacherUploadSheet() {
       </Animated.View>
 
       <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         style={[styles.centerWrap, { paddingBottom: Math.max(insets.bottom + 16, 20), paddingTop: insets.top + 16 }]}
         pointerEvents="box-none"
       >

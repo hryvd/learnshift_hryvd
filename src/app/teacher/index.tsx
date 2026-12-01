@@ -1,7 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
 import {
-  KeyboardAvoidingView,
-  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -46,6 +44,7 @@ import type { ClassModule } from '@/services/ai/moduleGenerator';
 import { asSection, refreshTeacher, useTeacher, type LiveStudent } from '@/services/backend/teacher';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuth } from '@/store/useAuth';
+import { KeyboardAwareScrollView } from '@/components/ui/Keyboard';
 
 const EMPTY_MODULES: ClassModule[] = [];
 const EMPTY_STUDENTS: LiveStudent[] = [];
@@ -172,11 +171,10 @@ function Frame({
   const { isDesktop } = useDesktop();
   const { pageMaxWidth } = useLayout();
   return (
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      <View
         style={[styles.root, { backgroundColor: c.bg, paddingTop: insets.top }]}
       >
-          <ScrollView
+          <KeyboardAwareScrollView bottomOffset={24}
             contentContainerStyle={[
               styles.body,
               { maxWidth: isDesktop ? 760 : pageMaxWidth, paddingBottom: insets.bottom + (isDesktop ? 40 : 110) },
@@ -205,8 +203,8 @@ function Frame({
               </View>
             </View>
             {children}
-          </ScrollView>
-      </KeyboardAvoidingView>
+          </KeyboardAwareScrollView>
+      </View>
   );
 }
 

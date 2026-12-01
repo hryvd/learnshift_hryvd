@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { GearSix, Plus } from '@/components/ui/icons';
 
@@ -15,6 +15,7 @@ import { clearTeacherCache, useTeacher } from '@/services/backend/teacher';
 import { setSharedLaptop, useSharedLaptop } from '@/services/teacher/sharedLaptop';
 import { useAppStore } from '@/store/useAppStore';
 import { useAuth } from '@/store/useAuth';
+import { KeyboardAwareScrollView } from '@/components/ui/Keyboard';
 
 export default function TeacherSettings() {
   const { c } = useTheme();
@@ -28,11 +29,10 @@ export default function TeacherSettings() {
   const active = classes.find((x) => x.id === selected) ?? classes[0] ?? null;
 
   return (
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+      <View
         style={[styles.root, { backgroundColor: c.bg, paddingTop: insets.top }]}
       >
-          <ScrollView
+          <KeyboardAwareScrollView bottomOffset={24}
             contentContainerStyle={[
               styles.body,
               { paddingBottom: insets.bottom + (isDesktop ? 40 : 110) },
@@ -101,8 +101,8 @@ export default function TeacherSettings() {
                 <AppearanceCard />
               </View>
             )}
-          </ScrollView>
-      </KeyboardAvoidingView>
+          </KeyboardAwareScrollView>
+      </View>
   );
 }
 

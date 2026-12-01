@@ -6,6 +6,7 @@ import { AnimatedReveal, BottomSheet, HoldButton, Notice, PillButton, Text, Text
 import { useTheme } from '@/design/theme';
 import type { Strings } from '@/i18n/en';
 import { errorText } from '@/lib/supabase';
+import { KeyboardProvider } from '@/components/ui/Keyboard';
 
 type Copy = Strings['manage'];
 
@@ -58,8 +59,18 @@ export function DeleteAccountSheet({ visible, onClose, portal, ...rest }: Props)
   );
   if (!portal) return sheet;
   return (
-    <Modal visible={layer} transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
-      {sheet}
+    <Modal
+      visible={layer}
+      transparent
+      animationType="none"
+      statusBarTranslucent
+      navigationBarTranslucent
+      onRequestClose={onClose}
+    >
+      {/* A native modal is its own window on Android, so it needs its own keyboard provider. */}
+      <KeyboardProvider statusBarTranslucent navigationBarTranslucent>
+        {sheet}
+      </KeyboardProvider>
     </Modal>
   );
 }

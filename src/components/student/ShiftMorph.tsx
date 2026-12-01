@@ -8,6 +8,7 @@ import {
   View,
 } from 'react-native';
 import Animated, {
+  Easing,
   Extrapolation,
   interpolate,
   interpolateColor,
@@ -42,8 +43,16 @@ const CLOSE_TABLET = 40;
 const HEADER_DELAY_MS = 320;
 /** Widgets start staggering in right after the header begins appearing. */
 const WIDGETS_DELAY_MS = 350;
-/** Content fades out completely before the card shrinks on close. */
-const CONTENT_EXIT_MS = 110;
+/** Content fades out quickly; the card starts shrinking right behind it. */
+const CONTENT_EXIT_MS = 120;
+/** The card begins collapsing this long after the content starts to leave. */
+const CLOSE_DELAY_MS = 40;
+/** Close is slightly longer than open so the landing on the button reads clearly. */
+const CLOSE_MS = 380;
+/** Soft in-out: no sudden start, no long creeping tail, so it lands cleanly on the button. */
+const CLOSE_EASE = Easing.bezier(0.4, 0, 0.2, 1);
+/** The card dissolves into the real button over this long once it has landed. */
+const LAND_MS = 160;
 
 /**
  * The center '+' becomes the Shift card as ONE object, in three layers:
@@ -93,6 +102,8 @@ export function ShiftMorph({
   const [mounted, setMounted] = useState(visible);
   /** True only after the card has finished opening; gates the expensive boxShadow. */
   const [settled, setSettled] = useState(false);
+  /** True once the card has landed on the button and is dissolving into the real one. */
+  const [landing, setLanding] = useState(false);
   const [prevVisible, setPrevVisible] = useState(visible);
   const visibleRef = useRef(visible);
   useEffect(() => {
@@ -117,14 +128,26 @@ export function ShiftMorph({
   if (visible !== prevVisible) {
     setPrevVisible(visible);
     if (settled) setSettled(false);
+    if (landing) setLanding(false);
   }
 
+  // The real button reappears (fading in) the moment the card lands, not after it is gone.
   useEffect(() => {
-    onPresenceChange?.(mounted);
-  }, [mounted, onPresenceChange]);
+    onPresenceChange?.(mounted && !landing);
+  }, [mounted, landing, onPresenceChange]);
 
   const finishUnmount = () => {
     if (!visibleRef.current) setMounted(false);
+  };
+
+  /** Card is back at button size: reveal the real button, then dissolve the card over it. */
+  const startLanding = () => {
+    if (visibleRef.current) return;
+    setLanding(true);
+    fade.set(withTiming(0, { duration: LAND_MS, easing: ease.out }, (finished) => {
+      'worklet';
+      if (finished) scheduleOnRN(finishUnmount);
+    }));
   };
 
   const markSettled = () => {
@@ -162,7 +185,7 @@ export function ShiftMorph({
     } else {
       const done = (finished?: boolean) => {
         'worklet';
-        if (finished) scheduleOnRN(finishUnmount);
+        if (finished) scheduleOnRN(startLanding);
       };
       if (navigatingRef.current) {
         // A tile opened a page: fade the card away cleanly underneath the push transition.
@@ -181,16 +204,16 @@ export function ShiftMorph({
         headerProgress.set(withTiming(0, { duration: 140, easing: ease.out }));
         progress.set(withTiming(0, { duration: 140, easing: ease.out }, done));
       } else {
-        // Reverse order on close: header + widgets fade out first, then the card shrinks.
+        // Reverse of open: content leaves while the card collapses back into the button.
+        // Any offset left by a swipe-down melts away on the same curve, so a dragged card
+        // glides into the button instead of shrinking off-screen from where the finger let go.
         headerProgress.set(withTiming(0, { duration: CONTENT_EXIT_MS, easing: ease.out }));
-        progress.set(
-          withDelay(
-            CONTENT_EXIT_MS,
-            withTiming(0, { duration: timing.sheetClose, easing: ease.drawer }, done),
-          ),
-        );
+        drag.set(withDelay(CLOSE_DELAY_MS, withTiming(0, { duration: CLOSE_MS, easing: CLOSE_EASE })));
+        progress.set(withDelay(CLOSE_DELAY_MS, withTiming(0, { duration: CLOSE_MS, easing: CLOSE_EASE }, done)));
       }
     }
+    // startLanding/finishUnmount only touch refs, state setters and shared values; listing them would restart the animation every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [visible, mounted, reduced, progress, headerProgress, drag, fade]);
 
   // Android hardware Back closes the open card.

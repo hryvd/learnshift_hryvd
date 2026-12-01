@@ -5,6 +5,7 @@ import { pushTransition } from '@/design/navigation';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { KeyboardProvider } from 'react-native-keyboard-controller';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import { useFonts } from 'expo-font';
 import { Inter_500Medium, Inter_600SemiBold, Inter_700Bold, Inter_800ExtraBold } from '@expo-google-fonts/inter';
@@ -73,12 +74,14 @@ function App() {
 
   return (
     <GestureHandlerRootView style={styles.root}>
+      <KeyboardProvider>
       {hydrated ? <SessionEffects /> : null}
       <ThemeProvider>
         {appReady ? <RouteTracker /> : null}
         <ErrorBoundary>{appReady ? <Shell /> : null}</ErrorBoundary>
         <SplashTransition ready={appReady} fontsReady={fontsReady} />
       </ThemeProvider>
+      </KeyboardProvider>
     </GestureHandlerRootView>
   );
 }

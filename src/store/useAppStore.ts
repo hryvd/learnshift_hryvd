@@ -68,8 +68,10 @@ export type TimeRequest = {
 export type AccountRequest = {
   id: string;
   at: string;
-  kind: 'sign_out' | 'delete_account';
-  status: 'pending' | 'approved' | 'declined' | 'completed';
+  kind: 'sign_out' | 'delete_account' | 'unlink';
+  status: 'pending' | 'approved' | 'declined' | 'completed' | 'cancelled';
+  /** For 'unlink': the guardian the student wants to unlink from. */
+  targetId?: string | null;
 };
 
 /** One day of habits, from the usage monitor and the app itself. */

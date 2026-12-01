@@ -1,5 +1,5 @@
-import { useCallback, useRef, useState, type ComponentRef } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
+import { useCallback, useRef, useState } from 'react';
+import { RefreshControl, StyleSheet, View } from 'react-native';
 import * as Clipboard from 'expo-clipboard';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -67,6 +67,7 @@ import {
   useSocial,
 } from '@/services/backend/social';
 import { useAuth } from '@/store/useAuth';
+import { KeyboardAwareScrollView, type KeyboardAwareScrollViewRef } from '@/components/ui/Keyboard';
 
 type ReportReason = 'bullying' | 'profanity' | 'spam' | 'inappropriate' | 'other';
 const REPORT_REASONS: ReportReason[] = ['bullying', 'profanity', 'spam', 'inappropriate', 'other'];
@@ -98,7 +99,7 @@ export default function FriendsScreen() {
   const normalizedRouteCode = typeof routeCode === 'string' ? normalizeFriendCode(routeCode).slice(0, 6) : '';
   const [seenRouteCode, setSeenRouteCode] = useState(normalizedRouteCode);
 
-  const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
+  const scrollRef = useRef<KeyboardAwareScrollViewRef | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [codeInput, setCodeInput] = useState(normalizedRouteCode);
@@ -250,8 +251,9 @@ export default function FriendsScreen() {
         }
       />
 
-      <ScrollView
+      <KeyboardAwareScrollView
         ref={scrollRef}
+        bottomOffset={24}
         contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 36 }]}
         keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.accent} />}
@@ -642,7 +644,7 @@ export default function FriendsScreen() {
             ) : null}
           </>
         )}
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       {/* Share Sheet with Kapuluan QR Card Option */}
       {myCode ? (

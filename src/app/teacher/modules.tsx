@@ -1,9 +1,7 @@
 import { useState } from 'react';
 import {
-  KeyboardAvoidingView,
   Platform,
   RefreshControl,
-  ScrollView,
   StyleSheet,
   View,
 } from 'react-native';
@@ -46,6 +44,7 @@ import {
   useTeacher,
 } from '@/services/backend/teacher';
 import { useAppStore } from '@/store/useAppStore';
+import { KeyboardAwareScrollView } from '@/components/ui/Keyboard';
 
 const EMPTY_MODULES: ClassModule[] = [];
 
@@ -126,11 +125,10 @@ export default function TeacherModules() {
   };
 
   return (
-    <KeyboardAvoidingView
-      behavior={Platform.OS === 'ios' ? 'padding' : undefined}
+    <View
       style={[styles.root, { backgroundColor: c.bg, paddingTop: insets.top }]}
     >
-      <ScrollView
+      <KeyboardAwareScrollView bottomOffset={24}
         contentContainerStyle={[
           styles.body,
           { maxWidth: isDesktop ? 1400 : pageMaxWidth, paddingBottom: insets.bottom + (isDesktop ? 40 : 110) },
@@ -404,7 +402,7 @@ export default function TeacherModules() {
             />
           ) : null}
         </Stagger>
-      </ScrollView>
+      </KeyboardAwareScrollView>
 
       <EditDraftDialog
         draft={editingDraft}
@@ -459,7 +457,7 @@ export default function TeacherModules() {
           </View>
         ) : null}
       </BottomSheet>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
 
